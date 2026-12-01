@@ -1,7 +1,13 @@
 import { App, TFile } from "obsidian";
-import { noteFrontmatterFromFlat, parseFrontmatter, readNoteProps, remoteToNoteProperties } from "./frontmatter";
+import {
+  momentDisplayName,
+  noteFrontmatterFromFlat,
+  parseFrontmatter,
+  readNoteProps,
+  remoteToNoteProperties,
+} from "./frontmatter";
 import { PublishContext } from "./publish";
-import { BLOG_HASH_PROP, BLOG_PATH_PROP, MOMENTS_DIR_NAME, POSTS_DIR_NAME, sha256Hex } from "./utils";
+import { BLOG_HASH_PROP, BLOG_PATH_PROP, POSTS_DIR_NAME, pickMomentsRoot, sha256Hex } from "./utils";
 
 export type SyncStatus = "remote-only" | "synced" | "remote-changed" | "remote-deleted";
 
@@ -42,10 +48,12 @@ export async function buildSyncList(
     const raw = cache?.frontmatter as Record<string, unknown> | undefined;
     const blogPath = typeof raw?.[BLOG_PATH_PROP] === "string" ? (raw[BLOG_PATH_PROP] as string) : null;
     if (!blogPath) continue;
+    const props = readNoteProps(raw);
     localByPath.set(blogPath, {
       file,
       hash: typeof raw?.[BLOG_HASH_PROP] === "string" ? (raw[BLOG_HASH_PROP] as string) : undefined,
-      title: readNoteProps(raw).title ?? file.basename,
+      // 动态默认无标题：用「类型 · 日期」兜底，避免列表里只剩 moment-…
+      title: props.title ?? (kindOfPath(ctx, blogPath) === "moments" ? momentDisplayName(props) : file.basename),
     });
   }
 
@@ -66,7 +74,9 @@ export async function buildSyncList(
     const kind = kindOfPath(ctx, path);
     if (!local) {
       const { fm } = text ? parseFrontmatter(text) : { fm: {} as Record<string, unknown> };
-      entries.push({ path, kind, title: String(fm.title ?? "") || pathBase(path), text, local: null, status: "remote-only" });
+      const fmProps = readNoteProps(fm);
+      const fallback = kind === "moments" ? momentDisplayName(fmProps) : pathBase(path);
+      entries.push({ path, kind, title: String(fm.title ?? "") || fallback, text, local: null, status: "remote-only" });
       continue;
     }
     // 指纹比对：本地没有 blog-hash（旧版本发布的笔记）一律视为远端有更新，覆盖一次即补写指纹
@@ -131,12 +141,16 @@ export async function pullIntoVault(ctx: PublishContext, entry: SyncEntry): Prom
   }
 
   const base = folderPath(ctx.settings.syncFolder);
-  // 文章与纪事分开放（博客/文章、博客/纪事），并按笔记日期细分为月份子文件夹：
+  // 文章与动态分开放（博客/文章、博客/动态），并按笔记日期细分为月份子文件夹：
   // 博客/文章/2026-11/xxx.md（无日期的回退平铺，不加月份）
-  const kindDir = entry.kind === "posts" ? POSTS_DIR_NAME : MOMENTS_DIR_NAME;
+  // 动态优先沿用已有 动态/ 或旧版 纪事/ 目录，避免老 vault 出现两套
+  const kindDir =
+    entry.kind === "posts"
+      ? [base, POSTS_DIR_NAME].filter(Boolean).join("/")
+      : pickMomentsRoot(ctx.app.vault, ctx.settings.syncFolder);
   const noteDate = typeof props.date === "string" ? props.date : undefined;
   const month = noteDate?.match(/^(\d{4}-\d{2})/)?.[1];
-  const dir = [base, kindDir, month].filter(Boolean).join("/");
+  const dir = [kindDir, month].filter(Boolean).join("/");
   if (!ctx.app.vault.getAbstractFileByPath(dir)) {
     try {
       await ctx.app.vault.createFolder(dir);

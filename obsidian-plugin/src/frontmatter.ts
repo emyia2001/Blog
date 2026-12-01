@@ -1,6 +1,6 @@
 import { BLOG_PATH_PROP, normalizeDate } from "./utils";
 
-/** 纪事类型，与 content.config.ts 的枚举一致 */
+/** 动态类型，与 content.config.ts 的枚举一致 */
 export type MomentType = "person" | "event" | "diary";
 
 export const MOMENT_TYPES: { value: MomentType; label: string }[] = [
@@ -8,6 +8,20 @@ export const MOMENT_TYPES: { value: MomentType; label: string }[] = [
   { value: "event", label: "事件" },
   { value: "diary", label: "日记" },
 ];
+
+/** 动态类型的中文名（无 type 时按站点默认 event 处理） */
+export function momentTypeLabel(type?: MomentType): string {
+  return MOMENT_TYPES.find((t) => t.value === (type ?? "event"))?.label ?? "事件";
+}
+
+/** 动态的展示名：标题优先；无标题用「类型 · 日期」兜底 */
+export function momentDisplayName(p: {
+  title?: string;
+  date?: string;
+  type?: MomentType;
+}): string {
+  return p.title?.trim() || `${momentTypeLabel(p.type)} · ${p.date ?? "未标日期"}`;
+}
 
 /** 从 Obsidian 笔记属性归一化出的全部可映射字段 */
 export interface NoteProps {
@@ -129,15 +143,16 @@ export function buildFrontmatter(kind: "posts" | "moments", p: NoteProps): strin
   }
   entries.push(scalar("date", p.date ?? "", true)); // YAML 裸 ISO 日期 → z.date()
   if (kind === "moments") entries.push(scalar("type", p.type ?? "event"));
-  // excerpt 仅 posts（纪事 schema 已去掉摘要字段）
+  // excerpt 仅 posts（动态 schema 没有摘要字段）
   if (kind === "posts") entries.push(scalar("excerpt", p.excerpt ?? ""));
   if (kind === "posts") entries.push(scalar("slug", p.slug ?? ""));
-  // tags 两集合通用（纪事的自由标签展示在 feed 右上角；posts 为文章标签）
+  // tags 两集合通用（动态的自由标签展示在 feed 右上角；posts 为文章标签）
   if (tags.length) entries.push(blockList("tags", tags));
   if (p.heroImage) entries.push(scalar("heroImage", p.heroImage));
   entries.push(scalar("draft", p.draft ?? false));
-  if (p.featured === true) entries.push(scalar("featured", true));
-  if (p.dropCap === false) entries.push(scalar("dropCap", false));
+  // featured / dropCap 仅 posts 有站点语义
+  if (kind === "posts" && p.featured === true) entries.push(scalar("featured", true));
+  if (kind === "posts" && p.dropCap === false) entries.push(scalar("dropCap", false));
   if (p.bgmSrc) {
     entries.push({
       key: "bgm",

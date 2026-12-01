@@ -107,8 +107,8 @@ export class SnarkSettingTab extends PluginSettingTab {
       .addText((t) => t.setValue(s.postsDir).onChange((v) => { s.postsDir = v.trim().replace(/^\/+|\/+$/g, ""); save(); }));
 
     new Setting(containerEl)
-      .setName("纪事目录")
-      .setDesc("moments 集合在仓库里的路径")
+      .setName("动态目录（moments）")
+      .setDesc("moments 集合在仓库里的路径（站点上展示为「动态」）")
       .addText((t) => t.setValue(s.momentsDir).onChange((v) => { s.momentsDir = v.trim().replace(/^\/+|\/+$/g, ""); save(); }));
 
     new Setting(containerEl)
@@ -123,7 +123,7 @@ export class SnarkSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("同步文件夹")
-      .setDesc("「同步博客内容」抓取的根文件夹（空 = 根目录）；其下自动分为 文章/ 与 纪事/ 两个子文件夹")
+      .setDesc("「同步博客内容」抓取的根文件夹（空 = 根目录）；其下分为 文章/ 与动态目录（优先沿用已有的 动态/ 或旧版 纪事/，都没有时新建 动态/）")
       .addText((t) => t.setValue(s.syncFolder).onChange((v) => { s.syncFolder = v.trim().replace(/^\/+|\/+$/g, ""); save(); }));
 
     // ---- 图片直传 R2 ----

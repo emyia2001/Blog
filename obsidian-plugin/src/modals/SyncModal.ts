@@ -65,11 +65,11 @@ export class SyncModal extends Modal {
   private renderList(): void {
     this.listEl.empty();
     if (!this.entries.length) {
-      this.listEl.createEl("p", { text: "远端还没有文章或纪事" });
+      this.listEl.createEl("p", { text: "远端还没有文章或动态" });
       return;
     }
     this.listEl.appendChild(this.renderSection("文章", this.entries.filter((e) => e.kind === "posts")));
-    this.listEl.appendChild(this.renderSection("纪事", this.entries.filter((e) => e.kind === "moments")));
+    this.listEl.appendChild(this.renderSection("动态", this.entries.filter((e) => e.kind === "moments")));
   }
 
   private renderSection(title: string, entries: SyncEntry[]): DocumentFragment {

@@ -151,7 +151,78 @@
   text-overflow: ellipsis;
 }
 
-/* 分组标题（同步面板：文章 / 纪事） */
+/* 动态模式：仿站点时间线的只读卡片 */
+.snark-cms-moment-card {
+  margin: 2px 0 14px;
+  padding: 10px 12px 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.snark-cms-moment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.snark-cms-moment-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-accent);
+}
+
+.snark-cms-moment-date {
+  flex: 0 0 auto;
+}
+
+.snark-cms-moment-tags {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+}
+
+.snark-cms-moment-title {
+  margin-top: 6px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.snark-cms-moment-body {
+  margin-top: 6px;
+  font-family: var(--font-text);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+  color: var(--text-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.snark-cms-moment-meta {
+  margin-top: 8px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+.snark-cms-moment-meta.is-long {
+  color: var(--text-accent);
+}
+
+.snark-cms-moment-meta.is-warn {
+  color: var(--text-error);
+}
+
+/* 分组标题（同步面板：文章 / 动态） */
 .snark-cms-section-title {
   font-size: var(--font-ui-small);
   font-weight: 600;

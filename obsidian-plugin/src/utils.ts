@@ -14,10 +14,13 @@ export const BLOG_IMAGES_PROP = "blog-images";
 
 /** vault 内同步目录的固定分层名（与 sync.ts 的目录拼装保持一致） */
 export const POSTS_DIR_NAME = "文章";
-export const MOMENTS_DIR_NAME = "纪事";
+export const MOMENTS_DIR_NAME = "动态";
+/** 旧版同步目录名：继续识别，已有笔记不迁移 */
+export const LEGACY_MOMENTS_DIR_NAME = "纪事";
 
 /**
- * 按笔记在 vault 里的位置推断集合：syncFolder/文章/ → posts，syncFolder/纪事/ → moments。
+ * 按笔记在 vault 里的位置推断集合：syncFolder/文章/ → posts，
+ * syncFolder/动态/（或旧版 纪事/）→ moments。
  * 不在这两个目录下（如根目录散笔记）返回 null，由调用方决定默认值。
  */
 export function kindFromVaultPath(
@@ -26,11 +29,56 @@ export function kindFromVaultPath(
 ): "posts" | "moments" | null {
   const base = syncFolder.trim().replace(/^\/+|\/+$/g, "");
   const p = path.replace(/\\/g, "/");
-  const under = (seg: string) =>
-    p.includes(`/${seg}/`) && (!base || p.includes(`/${base}/${seg}/`));
+  const under = (seg: string) => {
+    const prefix = base ? `${base}/${seg}/` : `${seg}/`;
+    return p.startsWith(prefix) || p.includes(`/${prefix}`);
+  };
   if (under(POSTS_DIR_NAME)) return "posts";
-  if (under(MOMENTS_DIR_NAME)) return "moments";
+  if (under(MOMENTS_DIR_NAME) || under(LEGACY_MOMENTS_DIR_NAME)) return "moments";
   return null;
+}
+
+/** 站点长文阈值（与 src/pages/about.astro 的 LONG_BODY_LIMIT 保持一致） */
+export const LONG_BODY_LIMIT = 800;
+
+/**
+ * 选动态目录：优先沿用 vault 里已有的「动态/」或旧版「纪事/」，
+ * 都没有时用「动态/」。避免老 vault 同时出现两套动态文件夹。
+ */
+export function pickMomentsRoot(
+  vault: { getAbstractFileByPath(path: string): unknown },
+  syncFolder: string,
+): string {
+  const base = syncFolder.trim().replace(/^\/+|\/+$/g, "");
+  const candidates = [MOMENTS_DIR_NAME, LEGACY_MOMENTS_DIR_NAME].map((name) =>
+    [base, name].filter(Boolean).join("/"),
+  );
+  return candidates.find((p) => vault.getAbstractFileByPath(p)) ?? candidates[0];
+}
+
+/** 正文有效长度（去 frontmatter 后由调用方传入，按去空白计） */
+export function bodyLength(body: string): number {
+  return body.trim().length;
+}
+
+/** 仓库内容路径 → 站点锚点（内容 id 去扩展名，如 moment-2026-11-30） */
+export function momentAnchor(repoPath: string): string {
+  return repoPath.replace(/^.*\//, "").replace(/\.mdx?$/, "");
+}
+
+/** 动态条目在站点上的位置（关于页动态流的深链接） */
+export function momentWebPath(repoPath: string): string {
+  return `/about/#${momentAnchor(repoPath)}`;
+}
+
+/** 长文动态的独立详情页 */
+export function chronicleWebPath(repoPath: string): string {
+  return chroniclePath(momentAnchor(repoPath));
+}
+
+/** 由锚点拼详情页路径（未发布时预览用） */
+export function chroniclePath(anchor: string): string {
+  return `/chronicle/${anchor}/`;
 }
 
 /** SHA-256 hex（crypto.subtle 在 Obsidian 渲染进程可用） */

@@ -1,7 +1,7 @@
 import { App, Modal, TFile, setIcon } from "obsidian";
-import { readNoteProps } from "../frontmatter";
+import { momentDisplayName, readNoteProps } from "../frontmatter";
 import { PublishContext, deleteRemote, setDraft } from "../publish";
-import { errorNotice } from "../utils";
+import { errorNotice, momentWebPath } from "../utils";
 import { ConfirmModal, confirmAsync } from "./ConfirmModal";
 
 /** 列出 vault 里已发布（带 blog-path）的笔记，提供跳转 / 草稿切换 / 远端删除 */
@@ -28,10 +28,9 @@ export class ManagerModal extends Modal {
     const list = contentEl.createEl("ul", { cls: "snark-cms-list" });
     for (const item of items) {
       const li = list.createEl("li");
-      const props = readNoteProps(this.app.metadataCache.getFileCache(item.file)?.frontmatter);
 
       const main = li.createDiv({ cls: "snark-cms-item-main" });
-      main.createDiv({ cls: "snark-cms-item-title", text: props.title ?? item.file.basename });
+      main.createDiv({ cls: "snark-cms-item-title", text: item.title });
       main.createDiv({ cls: "snark-cms-item-path", text: item.path });
       main.addEventListener("click", () => {
         this.close();
@@ -79,17 +78,18 @@ export class ManagerModal extends Modal {
     this.render();
   }
 
-  private publishedFiles(): { file: TFile; path: string; draft: boolean; url: string }[] {
+  private publishedFiles(): { file: TFile; path: string; draft: boolean; url: string; title: string }[] {
     const s = this.ctx.settings;
-    const out: { file: TFile; path: string; draft: boolean; url: string }[] = [];
+    const out: { file: TFile; path: string; draft: boolean; url: string; title: string }[] = [];
     for (const file of this.app.vault.getMarkdownFiles()) {
       const props = readNoteProps(this.app.metadataCache.getFileCache(file)?.frontmatter);
       if (!props.blogPath) continue;
       const isPost = props.blogPath.startsWith(`${s.postsDir}/`);
       const url = isPost
         ? `${s.siteUrl}/blog/${props.slug ?? props.blogPath.replace(/^.*\//, "").replace(/\.mdx?$/, "")}/`
-        : `${s.siteUrl}/timeline/`;
-      out.push({ file, path: props.blogPath, draft: props.draft ?? false, url });
+        : `${s.siteUrl}${momentWebPath(props.blogPath)}`;
+      const title = props.title ?? (isPost ? file.basename : momentDisplayName(props));
+      out.push({ file, path: props.blogPath, draft: props.draft ?? false, url, title });
     }
     return out.sort((a, b) => b.file.stat.mtime - a.file.stat.mtime);
   }

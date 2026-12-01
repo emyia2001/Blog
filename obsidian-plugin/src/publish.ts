@@ -4,7 +4,20 @@ import type { SnarkSettings } from "./settings";
 import { MomentType, NoteProps, buildFrontmatter, flipDraft, readNoteProps, stripFrontmatter } from "./frontmatter";
 import { LinkMap, addToLinkMap, convertBody } from "./converter";
 import { r2Config, R2Config, deleteR2Object, uploadImageToR2 } from "./r2";
-import { BLOG_HASH_PROP, BLOG_IMAGES_PROP, BLOG_PATH_PROP, SLUG_RE, hhmm, sha256Hex, errorNotice, successNotice } from "./utils";
+import {
+  BLOG_HASH_PROP,
+  BLOG_IMAGES_PROP,
+  BLOG_PATH_PROP,
+  LONG_BODY_LIMIT,
+  SLUG_RE,
+  bodyLength,
+  hhmm,
+  kindFromVaultPath,
+  momentAnchor,
+  sha256Hex,
+  errorNotice,
+  successNotice,
+} from "./utils";
 
 export interface PublishContext {
   app: App;
@@ -41,12 +54,16 @@ export interface PublishOutcome {
   created: boolean;
   commitUrl: string | null;
   warnings: string[];
+  /** 动态条目在站点上的锚点（内容 id 去扩展名） */
+  anchor?: string;
+  /** 动态正文是否触达长文阈值（动态流入口卡 + /chronicle/ 详情页） */
+  long?: boolean;
 }
 
 export type ConfirmFn = (msg: string) => Promise<boolean>;
 
 function displayTitle(form: PublishForm): string {
-  return form.title || (form.kind === "moments" && form.type === "diary" ? form.date : "未命名");
+  return form.title.trim() || (form.kind === "moments" ? form.date : "未命名");
 }
 
 /** 汇总 vault 里可被 [[…]] 引用的文章：别名/标题/slug → slug */
@@ -55,8 +72,16 @@ export function buildLinkMap(ctx: PublishContext): LinkMap {
   for (const f of ctx.app.vault.getMarkdownFiles()) {
     const cache = ctx.app.metadataCache.getFileCache(f);
     const props = readNoteProps(cache?.frontmatter);
-    const publishedInPosts = (props.blogPath ?? "").startsWith(`${ctx.settings.postsDir}/`);
-    if (!props.slug && !publishedInPosts) continue;
+    const blogPath = props.blogPath ?? "";
+    const publishedInPosts = blogPath.startsWith(`${ctx.settings.postsDir}/`);
+    const publishedInMoments = blogPath.startsWith(`${ctx.settings.momentsDir}/`);
+    // 动态没有 /blog/<slug>/ 落地页，不能进文章链接映射（即使属性里残留 slug）
+    if (props.type || publishedInMoments || kindFromVaultPath(f.path, ctx.settings.syncFolder) === "moments") {
+      continue;
+    }
+    // 已发布但 frontmatter 没写 slug 时，用仓库文件名兜底（filename 即 slug）
+    const slug = props.slug ?? (publishedInPosts ? blogPath.replace(/^.*\//, "").replace(/\.mdx?$/, "") : undefined);
+    if (!slug) continue;
     const rawAliases = cache?.frontmatter?.["aliases"];
     const aliasList = Array.isArray(rawAliases)
       ? rawAliases.map(String)
@@ -64,7 +89,7 @@ export function buildLinkMap(ctx: PublishContext): LinkMap {
         ? rawAliases.split(/,/).map((s) => s.trim())
         : [];
     const aliases = [f.basename, props.title ?? "", ...aliasList].filter(Boolean);
-    addToLinkMap(map, { aliases, slug: props.slug });
+    addToLinkMap(map, { aliases, slug });
   }
   return map;
 }
@@ -174,6 +199,7 @@ export async function publishNote(
   if (!form.date) issues.push("缺少日期");
   const hasLockQ = !!form.lockQuestion.trim();
   const hasLockA = !!form.lockAnswer.trim();
+  const hasLock = hasLockQ && hasLockA;
   if (form.kind === "moments" && hasLockQ !== hasLockA) {
     issues.push("lock-question 与 lock-answer 必须成对填写（问答加密）");
   }
@@ -184,7 +210,15 @@ export async function publishNote(
   const r2cfg = r2Config(ctx.settings);
   const uploadWarns: string[] = [];
   let upKeys: string[] = [];
-  let body = stripFrontmatter(noteText);
+  const rawBody = stripFrontmatter(noteText);
+  const rawLen = bodyLength(rawBody);
+  // 长文 + lock：详情页 /chronicle/ 暂不支持解密，会明文渲染正文——先按原始正文拦一次
+  if (form.kind === "moments" && hasLock && rawLen > LONG_BODY_LIMIT) {
+    throw new Error(
+      `正文 ${rawLen} 字，超过长文阈值 ${LONG_BODY_LIMIT}：动态流会显示入口卡并跳转独立详情页 /chronicle/，而详情页暂不支持 lock 加密，正文会明文公开。请缩短正文，或先移除 lock。`,
+    );
+  }
+  let body = rawBody;
   if (r2cfg) {
     const up = await uploadNoteEmbeds(ctx, r2cfg, file, body);
     body = up.body;
@@ -196,6 +230,16 @@ export async function publishNote(
   }
   const conv = convertBody(body, buildLinkMap(ctx));
   if (conv.errors.length) throw new Error(conv.errors.join("\n"));
+
+  // 以最终正文（转换后、含 R2 外链）判定长文，和站点构建期口径一致
+  const finalLen = bodyLength(conv.text);
+  const isLong = form.kind === "moments" && finalLen > LONG_BODY_LIMIT;
+  if (form.kind === "moments" && hasLock && isLong) {
+    const uploaded = upKeys.length ? `（本次已上传 ${upKeys.length} 张图片并回填外链，不影响后续发布）` : "";
+    throw new Error(
+      `正文（含图片外链）${finalLen} 字，超过长文阈值 ${LONG_BODY_LIMIT}：动态流会显示入口卡并跳转独立详情页 /chronicle/，而详情页暂不支持 lock 加密，正文会明文公开。请缩短正文，或先移除 lock。${uploaded}`,
+    );
+  }
 
   // 3. 计算仓库路径
   const oldPath = props.blogPath;
@@ -241,7 +285,7 @@ export async function publishNote(
     graphLinks: form.graphLinks,
   };
   const title = displayTitle(form);
-  const label = form.kind === "posts" ? "文章" : "纪事";
+  const label = form.kind === "posts" ? "文章" : "动态";
   const isUpdate = oldPath === path;
   const message = `docs: ${isUpdate ? "更新" : "发布"}${label}《${title}》（via Snark Blog CMS）`;
   const content = `${buildFrontmatter(form.kind, fmProps)}\n${conv.text.replace(/^\n+/, "")}\n`;
@@ -266,11 +310,28 @@ export async function publishNote(
     fm[BLOG_PATH_PROP] = path;
     fm[BLOG_HASH_PROP] = committedHash;
     fm.draft = form.draft;
-    if (form.kind === "moments") fm.type = form.type;
-    if (form.title.trim()) fm.title = form.title.trim();
-    if (form.kind === "posts" && form.slug) fm.slug = form.slug;
-    if (form.kind === "posts" && form.excerpt.trim()) fm.excerpt = form.excerpt.trim();
     fm.date = form.date;
+    if (form.kind === "moments") {
+      fm.type = form.type;
+      // 集合切换时清掉文章专属字段，避免下次打开面板被旧属性误判
+      delete fm.slug;
+      delete fm.excerpt;
+      delete fm.featured;
+      delete fm.dropCap;
+      if (form.title.trim()) fm.title = form.title.trim();
+      else delete fm.title;
+    } else {
+      delete fm.type;
+      delete fm["lock-question"];
+      delete fm["lock-answer"];
+      if (form.title.trim()) fm.title = form.title.trim();
+      if (form.slug) fm.slug = form.slug;
+      if (form.excerpt.trim()) fm.excerpt = form.excerpt.trim();
+      if (form.featured) fm.featured = true;
+      else delete fm.featured;
+      if (form.dropCap) delete fm.dropCap;
+      else fm.dropCap = false;
+    }
     const setOrDel = (key: string, v: string | undefined) => {
       if (v) fm[key] = v;
       else delete fm[key];
@@ -280,17 +341,13 @@ export async function publishNote(
     setOrDel("bgm-title", form.bgmTitle.trim() || undefined);
     setOrDel("graph-name", form.graphName.trim() || undefined);
     setOrDel("graph-avatar", form.graphAvatar.trim() || undefined);
-    // lock 仅 moments 有意义；集合切回 posts 时清掉
+    // lock 仅 moments 有意义
     setOrDel("lock-question", form.kind === "moments" && form.lockQuestion.trim() ? form.lockQuestion.trim() : undefined);
     setOrDel("lock-answer", form.kind === "moments" && form.lockAnswer.trim() ? form.lockAnswer.trim() : undefined);
     if (form.tags.length) fm.tags = form.tags;
     else delete fm.tags;
     if (form.graphLinks.length) fm["graph-links"] = form.graphLinks;
     else delete fm["graph-links"];
-    if (form.featured) fm.featured = true;
-    else delete fm.featured;
-    if (form.dropCap) delete fm.dropCap;
-    else fm.dropCap = false;
     if (form.graphEnabled) delete fm["graph-enabled"];
     else fm["graph-enabled"] = false;
     // 记录本篇曾上传到 R2 的对象 key（单篇清理未引用图片的依据；去重合并）
@@ -308,6 +365,8 @@ export async function publishNote(
     created: result.created,
     commitUrl: result.commitUrl,
     warnings: renamed ? [...warnings, "已因 slug 更名删除旧文件"] : warnings,
+    anchor: form.kind === "moments" ? momentAnchor(path) : undefined,
+    long: form.kind === "moments" ? isLong : undefined,
   };
 }
 
@@ -397,11 +456,12 @@ export async function setDraft(
   draft: boolean,
   confirm: ConfirmFn,
 ): Promise<void> {
-  const path = readNoteProps(ctx.app.metadataCache.getFileCache(file)?.frontmatter).blogPath;
+  const props = readNoteProps(ctx.app.metadataCache.getFileCache(file)?.frontmatter);
+  const path = props.blogPath;
   if (!path) throw new Error("该笔记尚未通过插件发布（缺 blog-path 属性）");
   const remote = await ctx.client.getContent(path);
   if (!remote) throw new Error(`远端不存在 ${path}（可能已被删除），请改用「删除远端」`);
-  const title = readNoteProps(ctx.app.metadataCache.getFileCache(file)?.frontmatter).title ?? file.basename;
+  const title = props.title ?? props.date ?? file.basename;
   const nextText = flipDraft(remote.text, draft);
   await ctx.client.putFile(
     path,
@@ -438,8 +498,8 @@ function urlToKey(url: string, cfg: R2Config): string {
 export async function deleteRemote(ctx: PublishContext, file: TFile, confirm: ConfirmFn): Promise<void> {
   const props = readNoteProps(ctx.app.metadataCache.getFileCache(file)?.frontmatter);
   if (!props.blogPath) throw new Error("该笔记尚未通过插件发布（缺 blog-path 属性）");
-  const title = props.title ?? file.basename;
-  const label = props.blogPath.startsWith(`${ctx.settings.postsDir}/`) ? "文章" : "纪事";
+  const title = props.title ?? props.date ?? file.basename;
+  const label = props.blogPath.startsWith(`${ctx.settings.postsDir}/`) ? "文章" : "动态";
   await ctx.client.deleteFile(props.blogPath, `docs: 移除${label}《${title}》（via Snark Blog CMS）`, confirm);
   await ctx.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
     delete fm[BLOG_PATH_PROP];

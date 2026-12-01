@@ -1,4 +1,4 @@
-import { MarkdownView, Menu, Notice, Plugin } from "obsidian";
+import { MarkdownView, Menu, Notice, Plugin, TFile } from "obsidian";
 import { GitHubClient } from "./github";
 import { PublishContext, buildStatusLine } from "./publish";
 import { DEFAULT_SETTINGS, SnarkSettings, SnarkSettingTab } from "./settings";
@@ -8,7 +8,7 @@ import { MemeModal } from "./modals/MemeModal";
 import { R2ImagesModal } from "./modals/R2ImagesModal";
 import { SyncModal } from "./modals/SyncModal";
 import { PublishView, VIEW_TYPE_SNARK_BLOG } from "./panel";
-import { errorNotice } from "./utils";
+import { pickMomentsRoot, errorNotice, hhmm, todayISO } from "./utils";
 import { r2Config } from "./r2";
 
 export default class SnarkBlogCmsPlugin extends Plugin {
@@ -28,6 +28,7 @@ export default class SnarkBlogCmsPlugin extends Plugin {
       this.showRibbonMenu(e);
     });
 
+    this.addCommand({ id: "new-moment", name: "新建动态", callback: () => void this.createMoment() });
     this.addCommand({ id: "publish-current", name: "打开发布面板", callback: () => this.openPublishPanel() });
     this.addCommand({ id: "manage-published", name: "管理已发布内容", callback: () => this.openManager() });
     this.addCommand({ id: "sync-content", name: "同步博客内容（拉取远端）", callback: () => this.openSync() });
@@ -39,6 +40,7 @@ export default class SnarkBlogCmsPlugin extends Plugin {
 
   private showRibbonMenu(e: MouseEvent): void {
     const menu = new Menu();
+    menu.addItem((item) => item.setTitle("新建动态").setIcon("plus").onClick(() => void this.createMoment()));
     menu.addItem((item) => item.setTitle("打开发布面板").setIcon("send").onClick(() => this.openPublishPanel()));
     menu.addItem((item) => item.setTitle("同步博客内容（拉取远端）").setIcon("refresh-cw").onClick(() => this.openSync()));
     menu.addItem((item) => item.setTitle("管理已发布内容").setIcon("list").onClick(() => this.openManager()));
@@ -90,10 +92,10 @@ export default class SnarkBlogCmsPlugin extends Plugin {
     return true;
   }
 
-  private async activatePublishView(): Promise<void> {
+  private async activatePublishView(target?: TFile | null): Promise<void> {
     const { workspace } = this.app;
-    // 激活面板会抢走焦点，先把当前笔记记下来再开面板
-    const targetFile = workspace.getActiveViewOfType(MarkdownView)?.file ?? null;
+    // 激活面板会抢走焦点，先把目标笔记定下来再开面板
+    const targetFile = target ?? workspace.getActiveViewOfType(MarkdownView)?.file ?? null;
     const existing = workspace.getLeavesOfType(VIEW_TYPE_SNARK_BLOG)[0];
     if (existing) {
       (existing.view as PublishView).setTarget(targetFile);
@@ -105,6 +107,48 @@ export default class SnarkBlogCmsPlugin extends Plugin {
     await leaf.setViewState({ type: VIEW_TYPE_SNARK_BLOG, active: true });
     (leaf.view as PublishView | null)?.setTarget(targetFile);
     workspace.revealLeaf(leaf);
+  }
+
+  /**
+   * 新建动态：在动态目录（优先沿用已有的 动态/ 或旧版 纪事/）的当月文件夹生成
+   * moment-YYYY-MM-DD-HHmm.md，日期与类型（event）先填好、正文留空；
+   * 打开笔记、光标落在正文，并调出发布面板。
+   */
+  private async createMoment(): Promise<void> {
+    if (!this.configured()) return;
+    const s = this.settings;
+    const date = todayISO();
+    const root = pickMomentsRoot(this.app.vault, s.syncFolder);
+    const dir = [root, date.slice(0, 7)].filter(Boolean).join("/");
+    try {
+      if (!this.app.vault.getAbstractFileByPath(dir)) {
+        await this.app.vault.createFolder(dir);
+      }
+      const stem = `moment-${date}-${hhmm()}`;
+      let path = `${dir}/${stem}.md`;
+      for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) {
+        path = `${dir}/${stem}-${n}.md`;
+      }
+      const file = await this.app.vault.create(
+        path,
+        `---\ndate: ${date}\ntype: event\n---\n\n`,
+      );
+      const mdLeaf = this.app.workspace.getLeaf("tab");
+      await mdLeaf.openFile(file);
+      await this.activatePublishView(file);
+      // 面板打开后把焦点还给正文（frontmatter 之后的第一行）
+      const view = mdLeaf.view;
+      if (view instanceof MarkdownView) {
+        try {
+          view.editor.setCursor({ line: Math.min(4, view.editor.lineCount() - 1), ch: 0 });
+          view.editor.focus();
+        } catch {
+          // 编辑器尚未就绪时忽略，不影响创建与面板
+        }
+      }
+    } catch (e) {
+      errorNotice(String((e as Error).message ?? e));
+    }
   }
 
   private openPublishPanel(): void {

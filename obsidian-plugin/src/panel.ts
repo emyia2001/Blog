@@ -1,7 +1,26 @@
 import { ItemView, MarkdownView, Notice, TFile, WorkspaceLeaf } from "obsidian";
-import { MOMENT_TYPES, MomentType, readNoteProps, stripFrontmatter } from "./frontmatter";
+import {
+  MOMENT_TYPES,
+  MomentType,
+  momentDisplayName,
+  momentTypeLabel,
+  readNoteProps,
+  stripFrontmatter,
+} from "./frontmatter";
 import { PublishContext, PublishForm, PublishOutcome, cleanupNoteImages, publishNote } from "./publish";
-import { SLUG_RE, firstParagraph, kindFromVaultPath, successNotice, todayISO } from "./utils";
+import {
+  LONG_BODY_LIMIT,
+  SLUG_RE,
+  bodyLength,
+  chroniclePath,
+  chronicleWebPath,
+  firstParagraph,
+  kindFromVaultPath,
+  momentAnchor,
+  momentWebPath,
+  successNotice,
+  todayISO,
+} from "./utils";
 import { confirmAsync } from "./modals/ConfirmModal";
 import type SnarkBlogCmsPlugin from "./main";
 
@@ -19,8 +38,27 @@ export class PublishView extends ItemView {
   private slugInput!: HTMLInputElement;
   private excerptArea!: HTMLTextAreaElement;
 
+  private targetEl: HTMLElement | null = null;
+  private titleField: HTMLDivElement | null = null;
+  private titleLabelEl: HTMLElement | null = null;
+  private titleSlotMain: HTMLElement | null = null;
+  private titleSlotMore: HTMLElement | null = null;
+
+  /** 动态模式的只读时间线卡片 */
+  private momentCardEl: HTMLElement | null = null;
+  private momentDateEl: HTMLElement | null = null;
+  private momentTagsEl: HTMLElement | null = null;
+  private momentTitleEl: HTMLElement | null = null;
+  private momentBodyEl: HTMLElement | null = null;
+  private momentMetaEl: HTMLElement | null = null;
+
   private postsFields: HTMLElement[] = [];
   private momentFields: HTMLElement[] = [];
+
+  private previewTimer: number | null = null;
+  private previewSeq = 0;
+  /** 最近一次预览读到的正文长度（长文 + lock 的快速校验用） */
+  private bodyLen = 0;
 
   constructor(leaf: WorkspaceLeaf, plugin: SnarkBlogCmsPlugin) {
     super(leaf);
@@ -43,6 +81,17 @@ export class PublishView extends ItemView {
     // 跟随当前笔记：切换笔记时重置表单
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => this.renderTarget()),
+    );
+    // 动态卡片跟随正文/属性变化（编辑器里改字即刷新预览）
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        if (file === this.targetFile) this.schedulePreview();
+      }),
+    );
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (file) => {
+        if (file === this.targetFile) this.schedulePreview();
+      }),
     );
     this.renderTarget();
   }
@@ -69,19 +118,35 @@ export class PublishView extends ItemView {
     contentEl.empty();
     contentEl.addClass("snark-blog-panel");
 
+    // 每次重建都重置字段引用（否则反复切换笔记会累积指向旧 DOM 的数组）
+    this.postsFields = [];
+    this.momentFields = [];
+    this.targetEl = null;
+    this.titleField = null;
+    this.titleLabelEl = null;
+    this.titleSlotMain = null;
+    this.titleSlotMore = null;
+    this.momentCardEl = null;
+    this.momentDateEl = null;
+    this.momentTagsEl = null;
+    this.momentTitleEl = null;
+    this.momentBodyEl = null;
+    this.momentMetaEl = null;
+    this.bodyLen = 0;
+
     if (!this.targetFile) {
       contentEl.createEl("p", { text: "先打开一篇笔记再发布" });
       return;
     }
 
     const props = readNoteProps(this.app.metadataCache.getFileCache(this.targetFile)?.frontmatter);
-    // 集合自动选择：frontmatter 带 type → 纪事；否则按文件位置推断（文章/ → 文章，纪事/ → 纪事）；
+    // 集合自动选择：frontmatter 带 type → 动态；否则按文件位置推断（文章/ → 文章，动态/ 或旧 纪事/ → 动态）；
     // 都不命中（如根目录散笔记）默认文章。段按钮仍可手动切换。
     const pathKind = kindFromVaultPath(this.targetFile.path, this.plugin.settings.syncFolder);
     const kind = props.type ? "moments" : (pathKind ?? "posts");
     this.form = {
       kind,
-      // 标题：纪事默认无标题（不自动填充文件名）；仅保留已有 frontmatter title
+      // 标题：动态默认无标题（不自动填充文件名）；仅保留已有 frontmatter title
       title: props.title ?? (kind === "moments" ? "" : this.targetFile.basename),
       date: props.date ?? todayISO(),
       excerpt: props.excerpt ?? "",
@@ -102,17 +167,17 @@ export class PublishView extends ItemView {
       graphLinks: props.graphLinks,
     };
 
-    // 目标提示
-    contentEl.createEl("div", {
+    // 目标提示：仅文章显示（动态由下方卡片承担身份信息）
+    this.targetEl = contentEl.createDiv({
       cls: "snark-cms-target",
       text: `发布目标：《${props.title ?? this.targetFile.basename}》`,
     });
 
-    // 集合切换（文章 / 纪事）
+    // 集合切换（文章 / 动态）
     const seg = contentEl.createDiv({ cls: "snark-cms-field" });
     const segWrap = seg.createDiv({ cls: "snark-cms-segment" });
     const btnPosts = segWrap.createEl("button", { text: "文章" });
-    const btnMoments = segWrap.createEl("button", { text: "纪事" });
+    const btnMoments = segWrap.createEl("button", { text: "动态" });
     const paintSeg = () => {
       btnPosts.toggleClass("mod-cta", this.form!.kind === "posts");
       btnMoments.toggleClass("mod-cta", this.form!.kind === "moments");
@@ -129,10 +194,28 @@ export class PublishView extends ItemView {
     });
     paintSeg();
 
-    // 标题：仅文章有（纪事默认无标题，标题字段不出现；已有 frontmatter title 的纪事原样保留）
-    const titleField = this.textField(contentEl, "标题", this.form.title, (v) => (this.form!.title = v));
-    this.postsFields.push(titleField);
-    this.textField(contentEl, "日期", this.form.date, (v) => (this.form!.date = v), "date");
+    // 动态模式：仿站点动态流的时间线卡片（只读，随正文/属性刷新）
+    this.momentCardEl = contentEl.createDiv({ cls: "snark-cms-moment-card" });
+    const momentHead = this.momentCardEl.createDiv({ cls: "snark-cms-moment-head" });
+    momentHead.createSpan({ cls: "snark-cms-moment-dot" });
+    this.momentDateEl = momentHead.createSpan({ cls: "snark-cms-moment-date" });
+    this.momentTagsEl = momentHead.createSpan({ cls: "snark-cms-moment-tags" });
+    this.momentTitleEl = this.momentCardEl.createDiv({ cls: "snark-cms-moment-title" });
+    this.momentBodyEl = this.momentCardEl.createDiv({ cls: "snark-cms-moment-body" });
+    this.momentMetaEl = this.momentCardEl.createDiv({ cls: "snark-cms-moment-meta" });
+
+    // 标题：单实例字段——文章在主区，动态移进「全部属性」（可选）
+    this.titleSlotMain = contentEl.createDiv({ cls: "snark-cms-title-slot" });
+    this.titleField = this.textField(this.titleSlotMain, "标题", this.form.title, (v) => {
+      this.form!.title = v;
+      this.schedulePreview();
+    });
+    this.titleLabelEl = this.titleField.querySelector("label");
+
+    this.textField(contentEl, "日期", this.form.date, (v) => {
+      this.form!.date = v;
+      this.schedulePreview();
+    }, "date");
 
     const slugField = this.textField(
       contentEl,
@@ -149,24 +232,11 @@ export class PublishView extends ItemView {
     this.excerptArea.addEventListener("input", () => (this.form!.excerpt = this.excerptArea.value));
     this.postsFields.push(excerptField);
 
-    // 标签：两集合共用、主区可见（纪事的自由标签展示在 feed 右上角）
-    const tagsField = this.textField(contentEl, "标签（逗号分隔）", this.form.tags.join(", "), (v) => {
+    // 标签：两集合共用、主区可见（动态的自由标签展示在卡片/feed 右上角）
+    this.textField(contentEl, "标签（逗号分隔）", this.form.tags.join(", "), (v) => {
       this.form!.tags = v.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+      this.schedulePreview();
     });
-    this.postsFields.push(tagsField);
-    this.momentFields.push(tagsField);
-
-    // 类型：内部行为（图谱/归档用，feed 不再展示）——收进「全部属性」折叠区
-    const typeField = contentEl.createDiv({ cls: "snark-cms-field" });
-    typeField.createEl("label", { text: "类型（内部：图谱/归档用）" });
-    const typeSelect = typeField.createEl("select");
-    for (const t of MOMENT_TYPES) {
-      const opt = typeSelect.createEl("option", { text: t.label });
-      opt.value = t.value;
-    }
-    typeSelect.value = this.form.type;
-    typeSelect.addEventListener("change", () => (this.form!.type = typeSelect.value as MomentType));
-    this.momentFields.push(typeField);
 
     const draftField = contentEl.createDiv({ cls: "snark-cms-field" });
     const draftLabel = draftField.createEl("label");
@@ -178,8 +248,6 @@ export class PublishView extends ItemView {
     // 全部属性（可折叠区；有值时默认展开）
     const hasSecondary =
       !!this.form.heroImage ||
-      this.form.featured ||
-      !this.form.dropCap ||
       !!this.form.bgmSrc ||
       !!this.form.bgmTitle ||
       !!this.form.lockQuestion ||
@@ -187,17 +255,47 @@ export class PublishView extends ItemView {
       !!this.form.graphName ||
       !!this.form.graphAvatar ||
       !this.form.graphEnabled ||
-      this.form.graphLinks.length > 0;
+      this.form.graphLinks.length > 0 ||
+      (this.form.kind === "posts"
+        ? this.form.featured || !this.form.dropCap
+        : !!this.form.title.trim());
     const details = contentEl.createEl("details", { cls: "snark-cms-more" });
     details.createEl("summary", { text: "全部属性" });
     const grid = details.createDiv({ cls: "snark-cms-more-body" });
 
+    // 动态的可选标题槽位（标题字段会按集合在两个槽位之间移动）
+    this.titleSlotMore = grid.createDiv({ cls: "snark-cms-title-slot" });
+
+    // 类型：内部行为（图谱/归档/搜索用，feed 不展示）——收进「全部属性」
+    const typeField = grid.createDiv({ cls: "snark-cms-field" });
+    typeField.createEl("label", { text: "类型（日记不进图谱 / 归档 / 搜索）" });
+    const typeSelect = typeField.createEl("select");
+    for (const t of MOMENT_TYPES) {
+      const opt = typeSelect.createEl("option", { text: t.label });
+      opt.value = t.value;
+    }
+    typeSelect.value = this.form.type;
+    typeSelect.addEventListener("change", () => {
+      this.form!.type = typeSelect.value as MomentType;
+      this.schedulePreview();
+    });
+    this.momentFields.push(typeField);
+
     this.textField(grid, "封面图 URL（分享卡与图谱头像用）", this.form.heroImage, (v) => (this.form!.heroImage = v));
-    this.textField(grid, "BGM 链接", this.form.bgmSrc, (v) => (this.form!.bgmSrc = v));
+    this.textField(grid, "BGM 链接", this.form.bgmSrc, (v) => {
+      this.form!.bgmSrc = v;
+      this.schedulePreview();
+    });
     this.textField(grid, "BGM 名称", this.form.bgmTitle, (v) => (this.form!.bgmTitle = v));
     this.momentFields.push(
-      this.textField(grid, "lock 谜面（公开显示）", this.form.lockQuestion, (v) => (this.form!.lockQuestion = v)),
-      this.textField(grid, "lock 答案（即密码，须长且唯一）", this.form.lockAnswer, (v) => (this.form!.lockAnswer = v)),
+      this.textField(grid, "lock 谜面（公开显示）", this.form.lockQuestion, (v) => {
+        this.form!.lockQuestion = v;
+        this.schedulePreview();
+      }),
+      this.textField(grid, "lock 答案（即密码，须长且唯一）", this.form.lockAnswer, (v) => {
+        this.form!.lockAnswer = v;
+        this.schedulePreview();
+      }),
     );
     this.textField(grid, "图谱节点名", this.form.graphName, (v) => (this.form!.graphName = v));
     this.textField(grid, "图谱头像 URL", this.form.graphAvatar, (v) => (this.form!.graphAvatar = v));
@@ -206,8 +304,9 @@ export class PublishView extends ItemView {
     });
 
     const toggles = grid.createDiv({ cls: "snark-cms-field snark-cms-toggles" });
-    this.check(toggles, "置顶 featured", this.form.featured, (v) => (this.form!.featured = v));
-    this.check(toggles, "首字下沉", this.form.dropCap, (v) => (this.form!.dropCap = v));
+    const featuredCheck = this.check(toggles, "置顶 featured", this.form.featured, (v) => (this.form!.featured = v));
+    const dropCapCheck = this.check(toggles, "首字下沉", this.form.dropCap, (v) => (this.form!.dropCap = v));
+    this.postsFields.push(featuredCheck, dropCapCheck);
     this.check(toggles, "进图谱", this.form.graphEnabled, (v) => (this.form!.graphEnabled = v));
 
     if (hasSecondary) details.open = true;
@@ -226,13 +325,15 @@ export class PublishView extends ItemView {
 
     this.refreshKindFields();
 
-    // 摘要为空时预填正文首段
-    void this.app.vault.read(this.targetFile).then((text) => {
-      if (!this.excerptArea.value.trim()) {
-        this.excerptArea.value = firstParagraph(stripFrontmatter(text));
-        this.form!.excerpt = this.excerptArea.value;
-      }
-    });
+    // 摘要为空时预填正文首段（仅文章）
+    if (this.form.kind === "posts") {
+      void this.app.vault.read(this.targetFile).then((text) => {
+        if (!this.excerptArea.value.trim()) {
+          this.excerptArea.value = firstParagraph(stripFrontmatter(text));
+          this.form!.excerpt = this.excerptArea.value;
+        }
+      });
+    }
   }
 
   private textField(
@@ -249,18 +350,97 @@ export class PublishView extends ItemView {
     return field;
   }
 
-  private check(parent: HTMLElement, label: string, value: boolean, onChange: (v: boolean) => void): void {
+  private check(parent: HTMLElement, label: string, value: boolean, onChange: (v: boolean) => void): HTMLLabelElement {
     const l = parent.createEl("label", { cls: "snark-cms-check" });
     const input = l.createEl("input", { type: "checkbox" });
     input.checked = value;
     input.addEventListener("change", () => onChange(input.checked));
     l.createSpan({ text: ` ${label}` });
+    return l;
   }
 
   private refreshKindFields(): void {
     const posts = this.form?.kind === "posts";
     for (const el of this.postsFields) el.toggle(posts);
     for (const el of this.momentFields) el.toggle(!posts);
+    this.targetEl?.toggle(posts);
+    if (this.titleField) {
+      const slot = posts ? this.titleSlotMain : this.titleSlotMore;
+      if (slot && this.titleField.parentElement !== slot) slot.appendChild(this.titleField);
+      this.titleLabelEl?.setText(posts ? "标题" : "标题（可选，动态流展示）");
+    }
+    this.momentCardEl?.toggle(!posts);
+    this.publishBtn?.setText(posts ? "发布文章" : "发布动态");
+    void this.refreshMomentPreview();
+  }
+
+  /** 动态卡片刷新（编辑器里改正文/面板里改字段都会触发） */
+  private schedulePreview(): void {
+    if (this.form?.kind !== "moments") return;
+    if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
+    this.previewTimer = window.setTimeout(() => {
+      this.previewTimer = null;
+      void this.refreshMomentPreview();
+    }, 250);
+  }
+
+  private async refreshMomentPreview(): Promise<void> {
+    const file = this.targetFile;
+    const form = this.form;
+    if (!file || !form || !this.momentCardEl) return;
+    const seq = ++this.previewSeq;
+    let text = "";
+    try {
+      text = await this.app.vault.read(file);
+    } catch {
+      return;
+    }
+    if (seq !== this.previewSeq || file !== this.targetFile || form !== this.form) return;
+
+    const body = stripFrontmatter(text);
+    const len = bodyLength(body);
+    this.bodyLen = len;
+    const long = len > LONG_BODY_LIMIT;
+    const lock = !!form.lockQuestion.trim() && !!form.lockAnswer.trim();
+    const hasBgm = !!form.bgmSrc.trim();
+
+    const props = readNoteProps(this.app.metadataCache.getFileCache(file)?.frontmatter);
+    const predicted = `${form.type === "diary" ? "diary" : "moment"}-${form.date}`;
+    const anchor = props.blogPath ? momentAnchor(props.blogPath) : predicted;
+
+    this.momentDateEl?.setText(`${form.date || "未标日期"} · ${momentTypeLabel(form.type)}`);
+    const tagText = form.tags
+      .map((t) => (t.startsWith("#") ? t : `#${t}`))
+      .join("  ");
+    this.momentTagsEl?.setText(tagText);
+    this.momentTagsEl?.toggle(!!tagText);
+
+    const title = form.title.trim();
+    this.momentTitleEl?.setText(title);
+    this.momentTitleEl?.toggle(!!title);
+
+    this.momentBodyEl?.setText(firstParagraph(body, 110) || "（正文为空）");
+
+    const parts = [`${len} 字`, long ? "长文 · 入口卡 + 详情页" : "短动态"];
+    if (lock) parts.push("加密");
+    if (hasBgm) parts.push("BGM");
+    let meta = parts.join(" · ");
+    let warn = false;
+    if (long && lock) {
+      meta = `${len} 字 · 长文 + lock：详情页会明文公开，无法发布`;
+      warn = true;
+    } else if (long && !title) {
+      meta += "（入口卡只有引文）";
+    }
+    this.momentMetaEl?.setText(meta);
+    this.momentMetaEl?.toggleClass("is-warn", warn);
+    this.momentMetaEl?.toggleClass("is-long", long && !warn);
+    if (this.momentMetaEl) {
+      const tip: string[] = [];
+      if (long) tip.push(`详情页 ${chroniclePath(anchor)}`);
+      if (lock) tip.push("站点详情页暂不支持 lock，正文可能被直接读取");
+      this.momentMetaEl.title = tip.join("；");
+    }
   }
 
   private setStatus(msg: string, isError = false): void {
@@ -276,6 +456,13 @@ export class PublishView extends ItemView {
       if (!form.slug) issues.push("缺少 slug");
       else if (!SLUG_RE.test(form.slug)) issues.push("slug 只能用英文小写、数字和连字符");
       if (!form.excerpt.trim()) issues.push("缺少摘要");
+    } else {
+      const lock = !!form.lockQuestion.trim() && !!form.lockAnswer.trim();
+      if (lock && this.bodyLen > LONG_BODY_LIMIT) {
+        issues.push(
+          `长文 + lock：正文 ${this.bodyLen} 字，详情页会明文公开，请缩短正文或移除 lock`,
+        );
+      }
     }
     if (!form.date.trim()) issues.push("缺少日期");
     return issues;
@@ -314,25 +501,38 @@ export class PublishView extends ItemView {
     this.linkRow.empty();
     this.linkRow.hide();
     this.setStatus("提交中…");
+    // 快照发布时的选择：提交期间用户仍可能切集合/改字段，结果链接以提交时为准
+    const published = { ...this.form };
     try {
       const outcome: PublishOutcome = await publishNote(this.ctx(), this.targetFile, this.form, (msg) =>
         confirmAsync(this.app, msg),
       );
       for (const w of outcome.warnings) new Notice(w, 8000);
       const warnNote = outcome.warnings.length ? `，${outcome.warnings.length} 条正文警告见通知` : "";
-      this.setStatus(`${outcome.created ? "已新建" : "已更新"}，Actions 构建中${warnNote}`, false);
-      successNotice(`《${this.form.title || this.form.date}》已提交 GitHub`);
+      const isMoment = published.kind === "moments";
+      const long = isMoment && !!outcome.long;
+      const name = published.title.trim() || (isMoment ? momentDisplayName(published) : published.date);
+      this.setStatus(
+        `${outcome.created ? "已新建" : "已更新"}，Actions 构建中${long ? " · 长文（入口卡 + 详情页）" : ""}${warnNote}`,
+        false,
+      );
+      successNotice(`《${name}》已提交 GitHub`);
       this.linkRow.empty();
       this.linkRow.show();
       const actions = this.linkRow;
-      if (this.form.kind === "posts") {
+      if (published.kind === "posts") {
         actions.createEl("button", { text: "线上页面" }).addEventListener("click", () => {
-          window.open(`${this.ctx().settings.siteUrl}/blog/${this.form!.slug}/`, "_blank");
+          window.open(`${this.ctx().settings.siteUrl}/blog/${published.slug}/`, "_blank");
         });
       } else {
-        actions.createEl("button", { text: "纪事页" }).addEventListener("click", () => {
-          window.open(`${this.ctx().settings.siteUrl}/timeline/`, "_blank");
+        actions.createEl("button", { text: "动态条目" }).addEventListener("click", () => {
+          window.open(`${this.ctx().settings.siteUrl}${momentWebPath(outcome.path)}`, "_blank");
         });
+        if (long) {
+          actions.createEl("button", { text: "详情页" }).addEventListener("click", () => {
+            window.open(`${this.ctx().settings.siteUrl}${chronicleWebPath(outcome.path)}`, "_blank");
+          });
+        }
       }
       actions
         .createEl("button", { text: outcome.commitUrl ? "本次提交" : "Actions" })
@@ -342,7 +542,8 @@ export class PublishView extends ItemView {
             "_blank",
           ),
         );
-      if (this.form.slug) this.slugInput.value = this.form.slug;
+      if (published.slug) this.slugInput.value = published.slug;
+      void this.refreshMomentPreview();
     } catch (e) {
       this.setStatus(String((e as Error).message ?? e), true);
     } finally {
@@ -351,6 +552,7 @@ export class PublishView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    if (this.previewTimer !== null) window.clearTimeout(this.previewTimer);
     this.contentEl.empty();
   }
 }
