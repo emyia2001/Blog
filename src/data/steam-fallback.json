@@ -1,0 +1,300 @@
+{
+  "updated": "2026-12-03",
+  "game_count": 49,
+  "games": [
+    {
+      "appid": 550,
+      "name": "Left 4 Dead 2",
+      "playtime_2weeks": 0,
+      "playtime_forever": 166
+    },
+    {
+      "appid": 730,
+      "name": "Counter-Strike 2",
+      "playtime_2weeks": 170,
+      "playtime_forever": 31724
+    },
+    {
+      "appid": 105600,
+      "name": "Terraria",
+      "playtime_2weeks": 0,
+      "playtime_forever": 13473
+    },
+    {
+      "appid": 108600,
+      "name": "Project Zomboid",
+      "playtime_2weeks": 0,
+      "playtime_forever": 1809
+    },
+    {
+      "appid": 219740,
+      "name": "饥荒",
+      "playtime_2weeks": 0,
+      "playtime_forever": 308
+    },
+    {
+      "appid": 231430,
+      "name": "Company of Heroes 2",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 270150,
+      "name": "RUNNING WITH RIFLES",
+      "playtime_2weeks": 0,
+      "playtime_forever": 1011
+    },
+    {
+      "appid": 271590,
+      "name": "Grand Theft Auto V 传承版",
+      "playtime_2weeks": 0,
+      "playtime_forever": 406
+    },
+    {
+      "appid": 281990,
+      "name": "Stellaris",
+      "playtime_2weeks": 0,
+      "playtime_forever": 546
+    },
+    {
+      "appid": 283640,
+      "name": "Salt and Sanctuary",
+      "playtime_2weeks": 0,
+      "playtime_forever": 546
+    },
+    {
+      "appid": 289070,
+      "name": "Sid Meier's Civilization VI",
+      "playtime_2weeks": 0,
+      "playtime_forever": 2538
+    },
+    {
+      "appid": 292030,
+      "name": "巫师3：狂猎 — 重制版",
+      "playtime_2weeks": 0,
+      "playtime_forever": 271
+    },
+    {
+      "appid": 294100,
+      "name": "边缘世界 RimWorld",
+      "playtime_2weeks": 538,
+      "playtime_forever": 4348
+    },
+    {
+      "appid": 320040,
+      "name": "Moon Hunters",
+      "playtime_2weeks": 0,
+      "playtime_forever": 30
+    },
+    {
+      "appid": 322330,
+      "name": "饥荒联机版",
+      "playtime_2weeks": 0,
+      "playtime_forever": 34772
+    },
+    {
+      "appid": 346110,
+      "name": "ARK: Survival Evolved",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 367520,
+      "name": "Hollow Knight",
+      "playtime_2weeks": 0,
+      "playtime_forever": 98
+    },
+    {
+      "appid": 407530,
+      "name": "ARK: Survival Of The Fittest",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 413150,
+      "name": "Stardew Valley",
+      "playtime_2weeks": 0,
+      "playtime_forever": 4485
+    },
+    {
+      "appid": 424840,
+      "name": "Little Nightmares",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 431960,
+      "name": "Wallpaper Engine：壁纸引擎",
+      "playtime_2weeks": 0,
+      "playtime_forever": 3833
+    },
+    {
+      "appid": 477160,
+      "name": "人类一败涂地 / Human Fall Flat",
+      "playtime_2weeks": 0,
+      "playtime_forever": 433
+    },
+    {
+      "appid": 489630,
+      "name": "Warhammer 40,000: Gladius - Relics of War",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 572890,
+      "name": "野餐大冒险",
+      "playtime_2weeks": 0,
+      "playtime_forever": 930
+    },
+    {
+      "appid": 599140,
+      "name": "Graveyard Keeper",
+      "playtime_2weeks": 0,
+      "playtime_forever": 262
+    },
+    {
+      "appid": 698780,
+      "name": "Doki Doki Literature Club",
+      "playtime_2weeks": 0,
+      "playtime_forever": 44
+    },
+    {
+      "appid": 700330,
+      "name": "SCP秘密实验室 / SCP: Secret Laboratory",
+      "playtime_2weeks": 0,
+      "playtime_forever": 10
+    },
+    {
+      "appid": 724300,
+      "name": "Roof Rage",
+      "playtime_2weeks": 0,
+      "playtime_forever": 8
+    },
+    {
+      "appid": 823130,
+      "name": "Totally Accurate Battlegrounds",
+      "playtime_2weeks": 0,
+      "playtime_forever": 38
+    },
+    {
+      "appid": 993090,
+      "name": "Lossless Scaling",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 1218890,
+      "name": "Sokpop S06: Ollie & Bollie: Outdoor Estate",
+      "playtime_2weeks": 0,
+      "playtime_forever": 73
+    },
+    {
+      "appid": 1238840,
+      "name": "Battlefield™ 1",
+      "playtime_2weeks": 0,
+      "playtime_forever": 178
+    },
+    {
+      "appid": 1281930,
+      "name": "tModLoader",
+      "playtime_2weeks": 0,
+      "playtime_forever": 13844
+    },
+    {
+      "appid": 1289310,
+      "name": "Helltaker",
+      "playtime_2weeks": 0,
+      "playtime_forever": 9
+    },
+    {
+      "appid": 1422450,
+      "name": "Deadlock",
+      "playtime_2weeks": 0,
+      "playtime_forever": 1397
+    },
+    {
+      "appid": 1682970,
+      "name": "Uncrashed : FPV Drone Simulator",
+      "playtime_2weeks": 0,
+      "playtime_forever": 525
+    },
+    {
+      "appid": 1805320,
+      "name": "罗马拓荒录",
+      "playtime_2weeks": 0,
+      "playtime_forever": 235
+    },
+    {
+      "appid": 1876890,
+      "name": "逸剑风云决",
+      "playtime_2weeks": 0,
+      "playtime_forever": 1480
+    },
+    {
+      "appid": 2076040,
+      "name": "THE FINALS PLAYTEST",
+      "playtime_2weeks": 0,
+      "playtime_forever": 78
+    },
+    {
+      "appid": 2149010,
+      "name": "小小梦魇 强化版",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 2337860,
+      "name": "呆呆大乱斗",
+      "playtime_2weeks": 0,
+      "playtime_forever": 113
+    },
+    {
+      "appid": 2358720,
+      "name": "黑神话：悟空",
+      "playtime_2weeks": 0,
+      "playtime_forever": 3069
+    },
+    {
+      "appid": 2593370,
+      "name": "饿殍：明末千里行",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 2644470,
+      "name": "PICO PARK 2",
+      "playtime_2weeks": 0,
+      "playtime_forever": 29
+    },
+    {
+      "appid": 2658710,
+      "name": "Tinkerlands: A Shipwrecked Adventure",
+      "playtime_2weeks": 0,
+      "playtime_forever": 174
+    },
+    {
+      "appid": 2767030,
+      "name": "漫威争锋",
+      "playtime_2weeks": 0,
+      "playtime_forever": 818
+    },
+    {
+      "appid": 3220060,
+      "name": "哀鸿：城破十日记",
+      "playtime_2weeks": 0,
+      "playtime_forever": 863
+    },
+    {
+      "appid": 3240220,
+      "name": "Grand Theft Auto V 增强版",
+      "playtime_2weeks": 0,
+      "playtime_forever": 0
+    },
+    {
+      "appid": 3527290,
+      "name": "PEAK",
+      "playtime_2weeks": 0,
+      "playtime_forever": 1078
+    }
+  ]
+}

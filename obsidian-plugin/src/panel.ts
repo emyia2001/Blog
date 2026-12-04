@@ -134,6 +134,13 @@ export class PublishView extends ItemView {
     this.momentMetaEl = null;
     this.bodyLen = 0;
 
+    // 一键开始写动态：自动建当月目录与笔记，打开并聚焦正文，不需要手动建文件夹
+    const newMomentBtn = contentEl.createEl("button", {
+      text: "新建动态",
+      cls: "snark-cms-new-moment",
+    });
+    newMomentBtn.addEventListener("click", () => void this.plugin.createMoment());
+
     if (!this.targetFile) {
       contentEl.createEl("p", { text: "先打开一篇笔记再发布" });
       return;

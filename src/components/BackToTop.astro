@@ -38,8 +38,15 @@ const label = "回到顶部";
     if (!shown && y > vh * 0.85 + 40) shown = true;
     else if (shown && y < vh * 0.85 - 40) shown = false;
     btn.classList.toggle("is-shown", shown);
-    if (shown) btn.removeAttribute("inert");
-    else btn.setAttribute("inert", "");
+    if (shown) {
+      btn.removeAttribute("inert");
+    } else {
+      // 焦点正落在按钮上时先交给主内容，再 inert；否则焦点会掉到 body
+      if (btn.contains(document.activeElement)) {
+        document.getElementById("main-content")?.focus({ preventScroll: true });
+      }
+      btn.setAttribute("inert", "");
+    }
   }
 
   function schedule() {

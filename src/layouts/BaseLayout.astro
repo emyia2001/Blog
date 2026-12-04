@@ -174,7 +174,7 @@ if (article) {
     </a>
     <Nav />
     <SearchModal />
-    <main id="main-content" class="flex-1">
+    <main id="main-content" tabindex="-1" class="flex-1">
       <slot />
     </main>
     <Footer />
@@ -317,33 +317,143 @@ if (article) {
         bar.style.transform = `scaleX(${total > 0 ? read / total : 1})`;
       }
 
+      // ---- 页面共享元素：列表行/入口卡标题 → 文章/纪事详情标题 ----
+      const POST_PATH = /^\/blog\/[^/]+\/?$/;
+      const CHRONICLE_PATH = /^\/chronicle\/[^/]+\/?$/;
+
+      function prepareSharedTitle(e: MouseEvent) {
+        if (
+          e.defaultPrevented ||
+          e.button !== 0 ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.altKey
+        ) return;
+        const link = (e.target as Element | null)?.closest?.("a[href]") as
+          | HTMLAnchorElement
+          | null;
+        if (!link) return;
+        let url: URL;
+        try {
+          url = new URL(link.href, location.href);
+        } catch {
+          return;
+        }
+        if (url.origin !== location.origin) return;
+        const isPost = POST_PATH.test(url.pathname);
+        const isChronicle = CHRONICLE_PATH.test(url.pathname);
+        if (!isPost && !isChronicle) return;
+        const name = isPost ? "post-title" : "chronicle-title";
+        const selector = isPost
+          ? ".home-post-title, .entry-row__title, .home-masthead__title, .article-title"
+          : ".tl-entry__title, .chronicle__title";
+        const title = link.querySelector<HTMLElement>(selector);
+        if (!title) return;
+        // 同名元素只能有一个：清掉上一次点击留下的动态名（CSS 名不在 inline 上，不受影响）
+        document.querySelectorAll<HTMLElement>('[style*="view-transition-name"]').forEach((el) => {
+          if (el.style.getPropertyValue("view-transition-name") === name) {
+            el.style.removeProperty("view-transition-name");
+          }
+        });
+        title.style.setProperty("view-transition-name", name);
+      }
+      // 捕获阶段：必须早于 ClientRouter 的点击拦截，VT 快照才能读到 inline 名
+      document.addEventListener("click", prepareSharedTitle, true);
+
+      // 离开文章/纪事页去其他类型页面：抑制旧标题，避免未匹配的旧快照在磨砂上残留
+      document.addEventListener("astro:before-preparation", (e) => {
+        if (!e.to) return;
+        let path = "";
+        try {
+          path = new URL(String(e.to), location.href).pathname;
+        } catch {
+          return;
+        }
+        if (!POST_PATH.test(path)) {
+          document.querySelectorAll(".article-title").forEach((el) => el.classList.add("vt-off"));
+        }
+        if (!CHRONICLE_PATH.test(path)) {
+          document.querySelectorAll(".chronicle__title").forEach((el) => el.classList.add("vt-off"));
+        }
+      });
+      document.addEventListener("astro:page-load", () => {
+        document.querySelectorAll(".vt-off").forEach((el) => el.classList.remove("vt-off"));
+      });
+
       // 换页等待指示：取页阶段挂 nav-loading，300ms 内完成的换页（预取命中）不会闪条
       document.addEventListener("astro:before-preparation", () => {
         document.documentElement.classList.add("nav-loading");
       });
 
-      // 全局换页磨砂层：点击（路由拦截取页）即挂 nav-frost——当帧开始失焦；
-      // swap 后移除，260ms 对焦呈现。慢网时磨砂态持续=明确加载状态。
-      document.addEventListener("astro:before-preparation", () => {
-        document.documentElement.classList.add("nav-frost");
-      });
+      // 全局换页磨砂层：点击（路由拦截取页）即挂 .is-frosted——当帧开始失焦；
+      // swap 后保持到最少 180ms，再移除让新页 260ms 对焦。慢网时磨砂态持续=明确加载状态。
+      // 预取命中的导航 20–30ms 就 swap：若无最短保持，100ms 淡入还没完成
+      // 就会被摘掉，磨砂动画等于消失。
+      const FROST_MIN_MS = 180;
+      let frostStartedAt = 0;
+      let frostTimer = 0;
+      // .ed-veil 必须活在 <html> 下：ClientRouter 换页会换掉 body 和 <html> class，
+      // 放进 body 的 veil 会随 swap 重建，挂在 html 上的 nav-frost 也会丢。
+      // 常驻 veil 让「点击失焦 100ms → swap → 260ms 对焦」跨页连续。
+      function ensureVeil(): HTMLElement | null {
+        let veil = document.querySelector<HTMLElement>(".ed-veil[data-global]");
+        if (!veil) {
+          veil = document.querySelector<HTMLElement>(".ed-veil");
+          if (!veil) return null;
+          veil.dataset.global = "1";
+          document.documentElement.appendChild(veil);
+        }
+        document
+          .querySelectorAll<HTMLElement>(".ed-veil:not([data-global])")
+          .forEach((el) => el.remove());
+        return veil;
+      }
+      function startFrost() {
+        const veil = ensureVeil();
+        frostStartedAt = performance.now();
+        window.clearTimeout(frostTimer);
+        veil?.classList.add("is-frosted");
+      }
+      function endFrost() {
+        const veil = ensureVeil();
+        if (!veil?.classList.contains("is-frosted")) return;
+        const wait = Math.max(
+          0,
+          FROST_MIN_MS - (performance.now() - frostStartedAt)
+        );
+        window.clearTimeout(frostTimer);
+        frostTimer = window.setTimeout(() => {
+          veil.classList.remove("is-frosted");
+        }, wait);
+      }
+      ensureVeil();
+      document.addEventListener("astro:before-preparation", startFrost);
 
       // 极速换页：首访保留完整入场编排；此后每次导航换页（astro:after-swap）
       // 给 <html> 打 nav-fast——swap 后、绘制前生效，内容首帧即终态
       let firstPageLoaded = false;
       document.addEventListener("astro:after-swap", () => {
         document.documentElement.classList.remove("nav-loading");
-        document.documentElement.classList.remove("nav-frost");
+        ensureVeil(); // 摘掉新页 body 里重复的 veil，保留常驻那块
+        endFrost();
         if (firstPageLoaded) document.documentElement.classList.add("nav-fast");
       });
 
-      document.addEventListener("astro:page-load", () => {
-        document.documentElement.classList.remove("nav-frost"); // 兜底复位
-        document.documentElement.classList.remove("nav-loading"); // 兜底复位
-        firstPageLoaded = true;
-        splitTitleChars();
-        updateProgress();
-      });
+  document.addEventListener("astro:page-load", () => {
+    endFrost(); // 已挂起 remove 的话不要提前摘
+    document.documentElement.classList.remove("nav-loading"); // 兜底复位
+    const navigated = firstPageLoaded; // 本次回调之前已加载过至少一页
+    firstPageLoaded = true;
+    splitTitleChars();
+    updateProgress();
+    // ClientRouter 换页后焦点会随旧 body 一起丢失；非首访时把焦点交给主内容，
+    // 读屏用户能听到新页，Tab 序列也不会从 body 重新开始。preventScroll 保住锚点滚动。
+    if (navigated) {
+      const main = document.getElementById("main-content");
+      if (main) requestAnimationFrame(() => main.focus({ preventScroll: true }));
+    }
+  });
       // 用 rAF 节流：每帧最多算一次（原来每个 scroll 事件都 querySelector + getBoundingClientRect）
       let progressRaf = 0;
       function scheduleProgress() {

@@ -71,18 +71,44 @@
       visibility 0s;
   }
 
-  /* 面板：开 180ms 起、关 140ms 收（transition 取目标态的值） */
+  /* 面板：开 200ms 起、关 140ms 收（transition 取目标态的值）。
+     从顶栏搜索入口方向落下：origin 放在右上，缩放只做 3%，
+     不从 24px 图标整体放大（那会把面板文字拉糊）。 */
   .search-panel {
+    transform-origin: top right;
+    transform: translateY(-6px) scale(0.97);
     transition:
-      opacity 180ms var(--ease-ed),
-      transform 180ms var(--ease-ed);
+      opacity 200ms var(--ease-ed),
+      transform 200ms var(--ease-ed);
+  }
+  .search-modal[data-open="true"] .search-panel {
+    transform: none;
   }
   .search-modal[data-open="false"] .search-panel {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-6px) scale(0.97);
     transition:
       opacity 140ms var(--ease-ed),
       transform 140ms var(--ease-ed);
+  }
+  @media (max-width: 767px) {
+    .search-panel {
+      transform-origin: top center;
+    }
+  }
+  /* 结果逐条入场：每键换结果也播（20ms 交错，封顶 120ms） */
+  #search-results .search-result {
+    animation: search-result-item-in 140ms var(--ease-ed) both;
+  }
+  @keyframes search-result-item-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   /* 每次打开后的首次结果渲染淡入一次；之后逐键换结果保持瞬时 */
@@ -165,7 +191,8 @@
       transform: none;
       transition: opacity 150ms linear;
     }
-    #search-results.is-entering {
+    #search-results.is-entering,
+    #search-results .search-result {
       animation: none;
     }
     :global(.search-loading__bar) {
@@ -344,6 +371,7 @@
   function open() {
     const { modal, input } = getRefs();
     if (!modal || !input) return;
+    searchSeq++; // 作废上一轮还在飞的查询
     lastFocused = document.activeElement as HTMLElement | null;
     // 内容在「不可见」时复位（关闭后 visibility:hidden），不会看到面板里内容跳动
     input.value = "";
@@ -360,6 +388,7 @@
   function close() {
     const { modal, input } = getRefs();
     if (!modal || !input || modal.dataset.open !== "true") return;
+    searchSeq++; // 关闭后旧查询不得再覆盖结果
     // 面板与 scrim 的淡出交给 CSS（visibility 延迟到过渡结束才 hidden）；
     // 输入框内容与结果留到下次 open 再清，关闭过程里不会先一步空掉
     modal.dataset.open = "false";
@@ -430,6 +459,7 @@
 
   // Debounced search:input 事件委托到 document(输入框节点会随 VT 更换)
   let debounce: ReturnType<typeof setTimeout>;
+  let searchSeq = 0;
   document.addEventListener("input", (e) => {
     const target = e.target as HTMLElement | null;
     if (!target || target.id !== "search-input") return;
@@ -437,6 +467,7 @@
     if (!input) return;
     clearTimeout(debounce);
     debounce = setTimeout(async () => {
+      const seq = ++searchSeq;
       const query = input.value.trim();
       if (!query) {
         setMessage(PROMPT);
@@ -444,12 +475,14 @@
       }
 
       if (!loaded) await loadSearch();
+      if (seq !== searchSeq) return;
       if (!loaded || !pf) {
         setMessage("搜索索引尚未生成，请先构建站点。", "不可用");
         return;
       }
 
       const search = await pf.search(query);
+      if (seq !== searchSeq) return;
       if (!search.results.length) {
         setMessage(
           `没有找到「${query}」。试试更短的关键词，或用文章标题里的词。`,
@@ -459,12 +492,16 @@
       }
 
       const fragment = document.createDocumentFragment();
+      let index = 0;
       for (const result of search.results) {
         const data = await result.data();
+        if (seq !== searchSeq) return; // 逐条取数据期间用户已改词/关闭
         const link = document.createElement("a");
         link.href = data.url;
         link.dataset.searchResult = "";
         link.className = "search-result";
+        link.style.animationDelay = `${Math.min(index * 20, 120)}ms`;
+        index++;
 
         const title = document.createElement("span");
         title.className = "search-result__title";
@@ -477,12 +514,12 @@
         link.append(title, excerpt);
         fragment.appendChild(link);
       }
+      if (seq !== searchSeq) return;
       const results = getRefs().results;
       if (results) {
         results.replaceChildren(fragment);
         results.classList.remove("is-empty");
       }
-      animateResultsOnce();
 
       const count = search.results.length;
       setCount(`${count} 条结果`);

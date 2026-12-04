@@ -2,6 +2,9 @@ export const SITE_NAME = "Snark";
 export const SITE_DESCRIPTION =
   "个人博客 — 关于写作、技术，以及那些缝隙之间的随笔与反思。";
 
+// 首页票面简介：与站点 SEO/关于页描述分开，改这里只影响车票
+export const SITE_MOTTO = "等待，并心怀希望";
+
 // 关于页头像：同时用于「个人信息卡」和「关系图谱」的中心节点（self）。
 // 放到 public/images/ 下，支持 svg / png / webp 等任意浏览器可解码格式；留空则不显示头像。
 export const SITE_AVATAR = "/images/touxiang.webp";
@@ -39,6 +42,10 @@ export const SITE_SOCIAL: { label: string; href: string; icon: string }[] = [
 
 // 用于「关于」页构建时拉取提交数的 GitHub 仓库（owner/repo）
 export const GITHUB_REPO = "emyia2001/Blog";
+
+// Steam：/games/ 游戏库构建期取数用的 SteamID64（公开信息，不是密钥）。
+// 需要个人资料「游戏详情」公开，并在构建环境里配置 STEAM_API_KEY。
+export const STEAM_ID = "76561198984546974";
 
 // Giscus 评论所挂的 GitHub 仓库（与博客源码仓库分开）。换仓库时要同步更新
 // repo-id / category / category-id，见 src/components/Giscus.astro。

@@ -3,8 +3,11 @@ import { getCollection, type CollectionEntry } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import MiniPlayer from "../components/MiniPlayer.astro";
 import ImageLightbox from "../components/ImageLightbox.astro";
+import SiteDock from "../components/SiteDock.astro";
+import AsciiAvatar from "../components/AsciiAvatar.astro";
 import { Icon } from "astro-icon/components";
 import { encryptContent } from "../utils/lockContent";
+import { ROUTES } from "../utils/urls";
 import {
   SITE_NAME,
   SITE_AVATAR,
@@ -214,45 +217,7 @@ const FILTERS = [
       <!-- 左侧 dock（桌面端，macOS 风格）= 视图切换器：关于 / 动态 / 拾集——一次只显示一个区，
            贴近视口左缘。首屏视图由紧跟其后的内联脚本按 hash 预置（重定向/深链接落点正确） -->
       <div class="about-layout" data-view="about">
-        <aside class="about-dock" aria-label="页面视图切换">
-          <button
-            type="button"
-            class="about-dock__item"
-            data-dock-view="about"
-            aria-label="关于视图"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="8" r="3.5"></circle>
-              <path d="M5 19.5c1.3-3.3 3.9-5 7-5s5.7 1.7 7 5"></path>
-            </svg>
-            <span class="about-dock__label" aria-hidden="true">关于</span>
-          </button>
-          <button
-            type="button"
-            class="about-dock__item"
-            data-dock-view="feed"
-            aria-label="动态视图"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 9c2.5-3.5 6-3.5 9 0s6.5 3.5 9 0"></path>
-              <path d="M3 15c2.5-3.5 6-3.5 9 0s6.5 3.5 9 0"></path>
-            </svg>
-            <span class="about-dock__label" aria-hidden="true">动态</span>
-          </button>
-          <button
-            type="button"
-            class="about-dock__item"
-            data-dock-view="collection"
-            aria-label="拾集视图"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 19h16"></path>
-              <path d="M7 19V6.5h4V19"></path>
-              <path d="M14 19V10h3.5v9"></path>
-            </svg>
-            <span class="about-dock__label" aria-hidden="true">拾集</span>
-          </button>
-        </aside>
+        <SiteDock active="about" mode="views" />
 
         <!-- 首屏视图预置：必须在模块脚本执行前按 hash 定好 data-view，
              否则动态条目深链接（#moment-xxx）会在隐藏视图里算错滚动位置 -->
@@ -265,6 +230,8 @@ const FILTERS = [
             document.querySelectorAll("[data-dock-view]").forEach(function (b) {
               b.classList.toggle("is-active", b.getAttribute("data-dock-view") === v);
             });
+            var dock = document.querySelector(".site-dock");
+            if (dock) dock.setAttribute("data-active", v);
             // 移动端无 dock、三块堆叠：页头固定「关于」
             var mobile = window.matchMedia("(max-width: 767px)").matches;
             var title = document.querySelector("[data-view-title]");
@@ -284,13 +251,15 @@ const FILTERS = [
           <div class="about-about-grid">
           <div class="about-about-main">
           <div class="about-hero reveal">
-            <img
-              class="about-hero__avatar"
-              src={SITE_AVATAR}
-              alt={SITE_NAME}
-              width="256"
-              height="256"
-            />
+            <AsciiAvatar shape="circle">
+              <img
+                class="about-hero__avatar"
+                src={SITE_AVATAR}
+                alt={SITE_NAME}
+                width="256"
+                height="256"
+              />
+            </AsciiAvatar>
             <div class="about-hero__text">
               <p class="about-hero__name">{SITE_NAME}</p>
               <p class="about-hero__bio">{SITE_DESCRIPTION}</p>
@@ -343,6 +312,13 @@ const FILTERS = [
                 <dd>{COLLECTION_TOTAL} 件</dd>
               </div>
             </dl>
+            <a class="about-games-link" href={ROUTES.games}>
+              <Icon name="mdi:steam" class="about-games-link__icon" aria-hidden="true" />
+              <span>游戏库</span>
+              <svg class="about-games-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6"></path>
+              </svg>
+            </a>
           </aside>
           </div>
           </div>
@@ -794,121 +770,16 @@ const FILTERS = [
     }
   }
 
-  /* --- 左侧 dock：macOS 风格 —— 磨砂悬浮面板 + 邻近放大（--dock-scale 由脚本按
-        指针距离写入）+ 悬停提示条（面板右侧）+ 运行小圆点 + 点击弹跳 --- */
-  .about-dock {
-    display: none;
+  /* 视图交接：旧视图瞬时退场，新视图 240ms 淡入上浮（错峰交给内部 .reveal） */
+  .about-view.is-entering {
+    animation: about-view-in 240ms var(--ease-ed);
   }
-  @media (min-width: 768px) {
-    .about-dock {
-      /* macOS 位置：贴在视口最左侧、垂直居中，浮在页面留白上 */
-      position: fixed;
-      left: 14px;
-      top: 50%;
-      transform: translateY(-50%);
-      z-index: 5;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      width: fit-content;
-      padding: 8px;
-      border: 1px solid rgba(28, 28, 28, 0.08);
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.55);
-      -webkit-backdrop-filter: blur(14px) saturate(1.6);
-      backdrop-filter: blur(14px) saturate(1.6);
-      box-shadow:
-        0 1px 2px rgba(28, 28, 28, 0.05),
-        0 16px 40px -24px rgba(28, 28, 28, 0.35);
-    }
-  }
-  .about-dock__item {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: transparent;
-    color: var(--color-ed-muted);
-    cursor: pointer;
-    transition:
-      background-color 180ms ease,
-      color 180ms ease;
-  }
-  .about-dock__item:hover,
-  .about-dock__item:focus-visible {
-    background: rgba(28, 28, 28, 0.05);
-    color: var(--color-ed-fg);
-  }
-  .about-dock__item:focus-visible {
-    outline: 2px solid var(--color-ed-accent);
-    outline-offset: 2px;
-  }
-  .about-dock__item svg {
-    display: block;
-    width: 20px;
-    height: 20px;
-    transform: scale(var(--dock-scale, 1));
-    will-change: transform;
-  }
-  /* 悬停提示条（macOS tooltip 式，出现在面板右侧） */
-  .about-dock__label {
-    position: absolute;
-    left: calc(100% + 12px);
-    top: 50%;
-    transform: translate(-4px, -50%);
-    padding: 4px 10px;
-    border-radius: 7px;
-    background: rgba(28, 28, 28, 0.9);
-    color: var(--color-ed-bg);
-    font-size: 0.75rem;
-    letter-spacing: 0.08em;
-    white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
-    transition:
-      opacity 160ms ease,
-      transform 220ms var(--ease-ed);
-    z-index: 6;
-  }
-  .about-dock__item:hover .about-dock__label,
-  .about-dock__item:focus-visible .about-dock__label {
-    opacity: 1;
-    transform: translate(0, -50%);
-  }
-  .about-dock__item.is-active {
-    color: var(--color-ed-accent);
-  }
-  /* 点击弹跳（macOS 图标弹跳；用 translate 属性与放大 scale 互不覆盖） */
-  .about-dock__item.is-bounce svg {
-    animation: dock-bounce 520ms var(--ease-ed);
-  }
-  @keyframes dock-bounce {
-    0%,
-    100% {
-      translate: 0 0;
-    }
-    35% {
-      translate: 0 -6px;
-    }
-    65% {
-      translate: 0 0;
-    }
-    82% {
-      translate: 0 -2px;
-    }
+  @keyframes about-view-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .about-dock__item,
-    .about-dock__label {
-      transition: none;
-    }
-    .about-dock__item.is-bounce svg {
+    .about-view.is-entering {
       animation: none;
     }
   }
@@ -1017,6 +888,51 @@ const FILTERS = [
   .about-facts__row dd {
     margin: 0;
     color: var(--color-ed-fg);
+  }
+  /* 站点档案下方的游戏库入口：一行、带 Steam 图标与细箭头 */
+  /* 桌面端入口在左侧 dock；这一行只在移动端（无 dock）显示 */
+  .about-games-link {
+    display: none;
+    align-items: center;
+    gap: 0.38rem;
+    margin-top: 1.15rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    color: var(--color-ed-muted);
+    text-decoration: none;
+    transition: color 160ms ease;
+  }
+  .about-games-link:hover,
+  .about-games-link:focus-visible {
+    color: var(--color-ed-accent);
+  }
+  .about-games-link__icon {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+  .about-games-link__arrow {
+    width: 0.8rem;
+    height: 0.8rem;
+    transition: transform 180ms var(--ease-ed);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .about-games-link:hover .about-games-link__arrow {
+      transform: translateX(2px);
+    }
+  }
+  @media (max-width: 767px) {
+    .about-games-link {
+      display: inline-flex;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .about-games-link,
+    .about-games-link__arrow {
+      transition: none;
+    }
+    .about-games-link:hover .about-games-link__arrow {
+      transform: none;
+    }
   }
   .about-soc {
     display: inline-flex;
@@ -1412,6 +1328,13 @@ const FILTERS = [
       transition: none;
     }
     .lock-btn:active:not(:disabled) {
+      transform: none;
+    }
+    /* 时间线当前节点只变色，不放大 */
+    .tl-entry::before {
+      transition: none;
+    }
+    .tl-entry.is-current::before {
       transform: none;
     }
   }
@@ -2186,6 +2109,16 @@ const FILTERS = [
   .col-dialog[open] .col-dialog__cover {
     animation: col-dialog-cover-in 460ms var(--ease-ed) 60ms both;
   }
+  /* 封面 FLIP 期间：面板直接落终态，不做自己的缩放/封面延迟入场，
+     只让克隆封面从卡片位置飞进详情封面位。 */
+  .col-dialog.is-cover-flip .col-dialog__panel {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .col-dialog.is-cover-flip .col-dialog__cover {
+    animation: none;
+  }
   @keyframes col-dialog-cover-in {
     from { opacity: 0; translate: 0 10px; scale: 1.035; }
     to { opacity: 1; translate: 0 0; scale: 1; }
@@ -2899,10 +2832,19 @@ const FILTERS = [
       box.querySelector<HTMLElement>(".lock-row"),
     ].filter((el): el is HTMLElement => Boolean(el));
     const drop = () => {
+      // 焦点若还在即将被移除的输入框/按钮上，先交给已揭示的正文，
+      // 否则 240ms 后元素移除，焦点会掉到 body。
+      const hadFocus = box.contains(document.activeElement);
       parts.forEach((el) => el.remove());
       box
         .querySelectorAll<HTMLElement>(".lock-input, .lock-btn")
         .forEach((el) => el.remove());
+      if (hadFocus) {
+        const content = box.querySelector<HTMLElement>(".lock-content");
+        const target = content ?? box;
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
     };
     if (reduced || parts.length === 0) {
       drop();
@@ -3235,7 +3177,8 @@ const FILTERS = [
 </script>
 
 <script>
-  // ===== 关于页 dock（macOS 风格）：视图切换（关于/动态/拾集）+ 邻近放大 + 点击弹跳。
+  // ===== 关于页 dock：视图切换（关于/动态/拾集）+ 点击弹跳。
+  // dock 本体、指示片与邻近放大在 SiteDock.astro（游戏库页也复用）。
   // 视图 = data-view（about/feed/collection），URL hash 跟随（#feed / #collection / 空）；
   // VT 换页安全：astro:page-load 重设视图；全局监听只绑一次（每帧重查 DOM）。
   type AboutView = "about" | "feed" | "collection";
@@ -3253,14 +3196,32 @@ const FILTERS = [
     collection: "拾集",
   };
 
-  function applyAboutView(view: AboutView) {
+  let viewAnimSeq = 0;
+  function applyAboutView(view: AboutView, animate = false) {
     const layout = document.querySelector<HTMLElement>(".about-layout");
     if (!layout) return;
     layout.dataset.view = view;
+    const dock = document.querySelector<HTMLElement>(".site-dock");
+    if (dock) dock.dataset.active = view;
     document.querySelectorAll<HTMLElement>("[data-dock-view]").forEach((item) => {
       item.classList.toggle("is-active", item.dataset.dockView === view);
       item.setAttribute("aria-pressed", item.dataset.dockView === view ? "true" : "false");
     });
+    if (animate) {
+      const next = layout.querySelector<HTMLElement>(`.about-view--${view}`);
+      if (next) {
+        const seq = ++viewAnimSeq;
+        const done = () => {
+          if (seq === viewAnimSeq) next.classList.remove("is-entering");
+        };
+        next.classList.remove("is-entering");
+        void next.offsetWidth;
+        next.classList.add("is-entering");
+        next.addEventListener("animationend", done, { once: true });
+        // 兜底：animationend 在 display 切换/后台标签页里可能不来
+        window.setTimeout(done, 360);
+      }
+    }
     // 页头标题跟视图走（移动端三块堆叠，固定「关于」）；拾集计数只在拾集视图显示
     const mobile = window.matchMedia("(max-width: 767px)").matches;
     const title = document.querySelector<HTMLElement>("[data-view-title]");
@@ -3280,10 +3241,8 @@ const FILTERS = [
     html.style.scrollBehavior = prev;
   }
 
-  let dockGlobalBound = false;
-
   function initAboutDock() {
-    const dock = document.querySelector<HTMLElement>(".about-dock");
+    const dock = document.querySelector<HTMLElement>(".site-dock");
     if (!dock) return;
 
     // 按当前 hash 重新校准视图（VT 返回本页时 DOM 被替换）
@@ -3303,45 +3262,19 @@ const FILTERS = [
           { once: true },
         );
         const view = (btn.dataset.dockView ?? "about") as AboutView;
-        applyAboutView(view);
+        applyAboutView(view, true);
         const url = view === "about" ? location.pathname : `${location.pathname}#${view}`;
         history.replaceState(null, "", url);
         instantScrollTop();
       });
     });
 
-    // 邻近放大：指针距图标中心越近图标越大（1 → 1.3，二次衰减）。
-    // 不按 pointer 类型守卫：触屏上指针远离时缩放保持 1，行为等价。
-    if (!dockGlobalBound) {
-      dockGlobalBound = true;
-      const MAX = 0.3;
-      const RANGE = 90;
-      let raf = 0;
-      let px = -9999;
-      let py = -9999;
-      const frame = () => {
-        raf = 0;
-        // 每帧重查（VT 换页会替换 DOM）；每个 dock 项按自身距离独立放大
-        document.querySelectorAll<HTMLElement>(".about-dock__item").forEach((item) => {
-          const r = item.getBoundingClientRect();
-          const d = Math.hypot(px - (r.left + r.width / 2), py - (r.top + r.height / 2));
-          const t = Math.max(0, 1 - d / RANGE);
-          item.style.setProperty("--dock-scale", (1 + MAX * t * t).toFixed(3));
-        });
-      };
-      window.addEventListener(
-        "pointermove",
-        (e) => {
-          px = e.clientX;
-          py = e.clientY;
-          if (!raf) raf = requestAnimationFrame(frame);
-        },
-        { passive: true },
-      );
-      // 前进/后退修改 hash 时同步视图
-      window.addEventListener("hashchange", () => applyAboutView(viewFromHash(location.hash)));
-    }
   }
+
+  // 前进/后退修改 hash 时同步视图（只绑一次）
+  window.addEventListener("hashchange", () =>
+    applyAboutView(viewFromHash(location.hash), true)
+  );
 
   document.addEventListener("astro:page-load", initAboutDock);
   initAboutDock();
@@ -3558,13 +3491,13 @@ const FILTERS = [
       const atEnd = track.scrollLeft >= maxScroll - 1 && goingRight;
       if (atStart || atEnd) return;
       e.preventDefault();
-      track.scrollBy({ left: goingRight ? 190 : -190, behavior: "smooth" });
+      track.scrollBy({ left: goingRight ? 190 : -190, behavior: colReduced() ? "auto" : "smooth" });
     }, { passive: false });
     root.querySelectorAll<HTMLElement>("[data-albumnav]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const first = track.querySelector<HTMLElement>(".album");
         const pitch = first ? first.offsetWidth + 18 : 190;
-        track.scrollBy({ left: Number(btn.dataset.albumnav || "0") * pitch, behavior: "smooth" });
+        track.scrollBy({ left: Number(btn.dataset.albumnav || "0") * pitch, behavior: colReduced() ? "auto" : "smooth" });
       });
     });
     window.addEventListener("resize", update);
@@ -3588,10 +3521,13 @@ const FILTERS = [
   // 用内联 transition 驱动：全局 .reveal 也给 .col-shelf 声明了 transition，
   // 走类名会和它抢属性；内联样式优先级更高，且随时可被下一次点击打断。
   function shelfToggle(sec: HTMLElement, show: boolean, delay: number) {
+    const target = show ? "in" : "out";
+    // 已在目标态且没有在途动画：无需重跑。若仍在动画中（inline maxHeight 存在），
+    // 不能提前 return——否则下面清掉旧 timer 后，段会永久停在半程高度。
+    const busy = Boolean(sec.style.maxHeight);
+    if (sec.dataset.shelfState === target && !sec.hidden === show && !busy) return;
     const prev = shelfTimers.get(sec);
     if (prev) { window.clearTimeout(prev); shelfTimers.delete(sec); }
-    const target = show ? "in" : "out";
-    if (sec.dataset.shelfState === target && !sec.hidden === show) return;
     sec.dataset.shelfState = target;
     const st = sec.style;
 
@@ -3603,15 +3539,25 @@ const FILTERS = [
       return;
     }
 
+    // 中途反向时不要从 0 重新起跑：先量当前高度/透明度/transform，
+    // 从当前视觉态接到目标（busy 时也跳过 delay，避免停顿）。
     st.transition = `opacity ${FILTER_MS}ms var(--ease-ed), transform ${FILTER_MS}ms var(--ease-ed), max-height ${FILTER_MS}ms var(--ease-ed)`;
-    st.transitionDelay = `${delay}ms`;
+    st.transitionDelay = `${busy ? 0 : delay}ms`;
 
     if (show) {
+      const wasHidden = sec.hidden;
+      const cs = getComputedStyle(sec);
+      const h = wasHidden ? 0 : sec.getBoundingClientRect().height;
       sec.hidden = false;
+      sec.classList.remove("is-filtering-out");
       st.overflow = "hidden";
-      st.maxHeight = "0px";
-      st.opacity = "0";
-      st.transform = "translateY(4px)";
+      st.maxHeight = `${h}px`;
+      st.opacity = wasHidden ? "0" : cs.opacity;
+      st.transform = wasHidden
+        ? "translateY(4px)"
+        : cs.transform === "none"
+          ? "translateY(0)"
+          : cs.transform;
       void sec.offsetHeight; // 起始值生效后再改终点，过渡才会真的跑
       st.maxHeight = `${sec.scrollHeight}px`;
       st.opacity = "1";
@@ -3621,11 +3567,14 @@ const FILTERS = [
         st.maxHeight = ""; st.overflow = "";
         st.transition = ""; st.transitionDelay = "";
         shelfTimers.delete(sec);
-      }, FILTER_MS + delay + 40));
+      }, FILTER_MS + (busy ? 0 : delay) + 40));
     } else {
+      const cs = getComputedStyle(sec);
       sec.classList.add("is-filtering-out");
       st.overflow = "hidden";
-      st.maxHeight = `${sec.offsetHeight}px`;
+      st.maxHeight = `${sec.getBoundingClientRect().height}px`;
+      st.opacity = cs.opacity;
+      st.transform = cs.transform === "none" ? "translateY(0)" : cs.transform;
       void sec.offsetHeight;
       st.maxHeight = "0px";
       st.opacity = "0";
@@ -3636,7 +3585,7 @@ const FILTERS = [
         st.maxHeight = ""; st.overflow = ""; st.opacity = ""; st.transform = "";
         st.transition = ""; st.transitionDelay = "";
         shelfTimers.delete(sec);
-      }, FILTER_MS + delay + 40));
+      }, FILTER_MS + (busy ? 0 : delay) + 40));
     }
   }
 
@@ -3665,25 +3614,166 @@ const FILTERS = [
 
   const dialog = () => document.getElementById("col-dialog") as HTMLDialogElement | null;
   let closeTimer = 0;
+  let detailTrigger: HTMLElement | null = null;
+  let coverSeq = 0;
+
+  // 拾集封面的「同一元素」连续性：把卡片封面克隆到 dialog 顶层，
+  // 从卡片矩形飞到详情封面矩形（关闭反向飞回）。面板本身不再缩放，
+  // 文字因此不会被 4 倍 scale 拉糊。reduced-motion 直接走原淡入。
+  const COVER_SELECTOR = ".vol__cover, .album__cover, .col-wallcard__cover";
+  const coverOf = (el: HTMLElement) =>
+    el.querySelector<HTMLElement>(COVER_SELECTOR) ?? el;
+
+  // 弹层封面（236px 宽，移动端 104px）沿用卡片同尺寸的 480w：
+  // 同一 bitmap 从卡片无缝交接到弹层，点击不再额外请求 960w 大图。
+  // 悬停/聚焦/触屏按下时把卡片图预取进缓存，点击当帧就能解码。
+  const preloadedCovers = new Set<string>();
+  function preloadDialogCover(el: HTMLElement) {
+    const image = el.dataset.image;
+    if (!image) return;
+    const cardImg = el.querySelector<HTMLImageElement>("img");
+    if (cardImg && !cardImg.complete) cardImg.loading = "eager";
+    const url = cardImg?.currentSrc || cardImg?.getAttribute("src") || image;
+    if (!url || preloadedCovers.has(url)) return;
+    preloadedCovers.add(url);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  }
+
+  function cloneCover(source: HTMLElement, rect: DOMRect): HTMLElement {
+    const clone = source.cloneNode(true) as HTMLElement;
+    clone.classList.add("col-cover-fly");
+    const cs = getComputedStyle(source);
+    for (const v of ["--ink", "--cover", "--paper"]) {
+      clone.style.setProperty(v, cs.getPropertyValue(v));
+    }
+    // 克隆里的 <img> 可能还是 lazy；改成 eager 并锁定原图已选中的 URL，
+    // 这样飞行中显示的就是卡片上那张已解码的图，而不是一个新的懒加载请求。
+    const srcImg = source.querySelector<HTMLImageElement>("img");
+    const cloneImg = clone.querySelector<HTMLImageElement>("img");
+    if (cloneImg) {
+      cloneImg.loading = "eager";
+      cloneImg.decoding = "async";
+      if (srcImg?.currentSrc) {
+        cloneImg.removeAttribute("srcset");
+        cloneImg.removeAttribute("sizes");
+        cloneImg.src = srcImg.currentSrc;
+      }
+    }
+    Object.assign(clone.style, {
+      position: "fixed",
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      margin: "0",
+      zIndex: "20",
+      pointerEvents: "none",
+      transformOrigin: "top left",
+    });
+    return clone;
+  }
+
+  function flyCoverOpen(trigger: HTMLElement) {
+    const dlg = dialog();
+    const target = document.getElementById("cd-cover");
+    if (!dlg || !target || colReduced()) return;
+    const seq = ++coverSeq;
+    const source = coverOf(trigger);
+    const from = source.getBoundingClientRect();
+    // 先落 is-cover-flip（面板不再缩放），再量目标，否则量到的是 @starting-style 的首帧
+    dlg.classList.add("is-cover-flip");
+    void dlg.offsetWidth;
+    const to = target.getBoundingClientRect();
+    if (!from.width || !from.height || !to.width || !to.height) {
+      dlg.classList.remove("is-cover-flip");
+      return;
+    }
+    const clone = cloneCover(source, from);
+    dlg.appendChild(clone);
+    target.style.opacity = "0";
+    requestAnimationFrame(() => {
+      clone.style.transition = "transform 340ms var(--ease-ed)";
+      clone.style.transform = `translate(${to.left - from.left}px, ${
+        to.top - from.top
+      }px) scale(${to.width / from.width}, ${to.height / from.height})`;
+      let done = false;
+      const finish = () => {
+        if (done || seq !== coverSeq) return;
+        done = true;
+        target.style.opacity = "";
+        clone.remove();
+        dlg.classList.remove("is-cover-flip");
+      };
+      clone.addEventListener("transitionend", finish, { once: true });
+      window.setTimeout(finish, 380);
+    });
+  }
+
+  function flyCoverClose() {
+    const dlg = dialog();
+    const target = document.getElementById("cd-cover");
+    const trigger = detailTrigger;
+    if (!dlg || !target || !trigger || !trigger.isConnected || colReduced()) return;
+    const seq = ++coverSeq;
+    const to = coverOf(trigger).getBoundingClientRect();
+    const from = target.getBoundingClientRect();
+    if (!from.width || !from.height || !to.width || !to.height) return;
+    const clone = cloneCover(target, from);
+    dlg.appendChild(clone);
+    target.style.opacity = "0";
+    requestAnimationFrame(() => {
+      clone.style.transition = "transform 220ms var(--ease-ed), opacity 220ms linear";
+      clone.style.transform = `translate(${to.left - from.left}px, ${
+        to.top - from.top
+      }px) scale(${to.width / from.width}, ${to.height / from.height})`;
+      clone.style.opacity = "0.2";
+      window.setTimeout(() => {
+        if (seq !== coverSeq) return;
+        target.style.opacity = "";
+        clone.remove();
+      }, 240);
+    });
+  }
   // 关闭：先播 220ms 退场（.is-closing，transition 型），过渡结束再真正 close()。
   // transitionend 在中途被打断时不触发、子元素事件还会冒泡，改用与退场时长对齐的定时器收尾；
   // 连点关闭 / 后台标签页也都有兜底，不会卡住打不开。
   function closeDetail() {
     const dlg = dialog();
     if (!dlg || !dlg.open) return;
-    if (colReduced()) { dlg.classList.remove("is-closing"); dlg.close(); return; }
+    if (colReduced()) {
+      dlg.classList.remove("is-closing");
+      dlg.close();
+      document.body.style.overflow = "";
+      detailTrigger = null;
+      return;
+    }
     if (dlg.classList.contains("is-closing")) return;
+    flyCoverClose();
     dlg.classList.add("is-closing");
     const finish = () => {
       window.clearTimeout(closeTimer);
       dlg.classList.remove("is-closing");
       if (dlg.open) dlg.close();
+      document.body.style.overflow = "";
+      detailTrigger = null;
     };
     closeTimer = window.setTimeout(finish, 220);
   }
 
   function openDetail(btn: HTMLElement) {
     const dlg = dialog(); if (!dlg) return;
+    const wasOpen = dlg.open;
+    // 关闭动画 220ms 内重新打开：必须清掉旧 timer / 退场类 / 飞行中的克隆，
+    // 否则旧 timer 到点会把刚打开的 dialog 关掉。
+    window.clearTimeout(closeTimer);
+    coverSeq++; // 作废旧封面飞行的回调
+    dlg.classList.remove("is-closing", "is-cover-flip");
+    dlg.querySelectorAll(".col-cover-fly").forEach((el) => el.remove());
+    const prevCover = document.getElementById("cd-cover");
+    if (prevCover) prevCover.style.opacity = "";
+    detailTrigger = btn;
     const d = btn.dataset;
     const kind = d.kind ?? "book";
     const $ = (id: string) => document.getElementById(id);
@@ -3812,33 +3902,61 @@ const FILTERS = [
     }
 
     if (cover) {
+      // 边框/书脊的墨色在两种模式下都用卡片的同一套，避免飞行落地时边框变色
+      cover.style.setProperty("--cover", d.coverColor ?? "#fefdf8");
+      cover.style.setProperty("--ink", d.ink ?? "#2a2620");
       if (d.image) {
-        // 本地封面用 960w 派生图（弹层大图）；外链图原样
-        const imgSrc = d.image.startsWith("/images/covers/") && /\.(jpe?g|png)$/i.test(d.image)
-          ? d.image.replace(/^(.*\/)([^/]+)\.(jpe?g|png)$/i, "$1gen/$2-960w.webp")
-          : d.image;
-        cover.style.backgroundImage = `url("${imgSrc}")`;
+        // 直接用卡片上已加载/正在加载的那张（本地是 480w 派生图）；
+        // 与飞行中的克隆封面同一 URL，落地时不会出现「先空一帧再加载边框」。
+        const cardImg = btn.querySelector<HTMLImageElement>("img");
+        const src =
+          cardImg?.currentSrc || cardImg?.getAttribute("src") || d.image;
+        cover.style.backgroundImage = `url("${src}")`;
         cover.style.backgroundSize = "cover";
         cover.style.backgroundPosition = "center";
       } else {
         cover.style.backgroundImage = "";
-        cover.style.setProperty("--cover", d.coverColor ?? "#fefdf8");
-        cover.style.setProperty("--ink", d.ink ?? "#2a2620");
       }
     }
     if (coverTitle) coverTitle.textContent = d.image ? "" : (d.title ?? "");
 
     dlg.dataset.kind = kind;
 
-    if (!dlg.open) {
-      dlg.classList.remove("is-closing");
+    if (!wasOpen) {
       dlg.showModal();
+      document.body.style.overflow = "hidden";
+      flyCoverOpen(btn);
+      dlg.querySelector<HTMLElement>("[data-close]")?.focus({ preventScroll: true });
     }
   }
 
   let bound = false;
   function bindOnce() {
     if (bound) return; bound = true;
+    // 悬停/键盘聚焦/触屏按下即预取卡片封面（与弹层同一张 480w）：
+    // 点击时已缓存/在途，弹层不会先出现一块空封面。
+    const coverCardOf = (e: Event) =>
+      (e.target as Element | null)?.closest?.("[data-cover]") as HTMLElement | null;
+    document.addEventListener(
+      "pointerover",
+      (e) => {
+        const card = coverCardOf(e);
+        if (card) preloadDialogCover(card);
+      },
+      { passive: true }
+    );
+    document.addEventListener("focusin", (e) => {
+      const card = coverCardOf(e);
+      if (card) preloadDialogCover(card);
+    });
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        const card = coverCardOf(e);
+        if (card) preloadDialogCover(card);
+      },
+      { passive: true }
+    );
     document.addEventListener("click", (e) => {
       const w = window as unknown as { __shelfSuppressClick?: number };
       if (w.__shelfSuppressClick && performance.now() - w.__shelfSuppressClick < 350) return;
@@ -3866,7 +3984,11 @@ const FILTERS = [
     document.addEventListener("astro:page-load", () => {
       initBanks(); initAlbums(); initFilter(); bindDialogEsc();
     });
-    document.addEventListener("astro:before-swap", () => { banks.length = 0; dialog()?.close(); });
+    document.addEventListener("astro:before-swap", () => {
+      banks.length = 0;
+      dialog()?.close();
+      document.body.style.overflow = "";
+    });
   }
 
   // Esc 也走同一条退场动画（cancel 事件不冒泡，直接绑在 dialog 上）

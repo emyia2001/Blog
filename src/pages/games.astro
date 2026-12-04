@@ -1,0 +1,435 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SiteDock from "../components/SiteDock.astro";
+import { fetchSteamLibrary } from "../utils/steam";
+
+// Steam 游戏库：构建期取完整库（GetOwnedGames），页面内按
+// 最近在玩 / 常玩 / 全部 三档筛选；数据源不可用时显示空状态，不影响构建。
+const library = await fetchSteamLibrary();
+const games = library?.games ?? [];
+// 默认展示完整库（与拾集默认「全部」一致）；最近在玩 / 常玩 作为筛选
+const defaultFilter = "all";
+
+const filters = [
+  { id: "recent", label: "最近在玩" },
+  { id: "played", label: "常玩" },
+  { id: "all", label: "全部" },
+] as const;
+
+const fmtMinutes = (minutes: number): string => {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0 分钟";
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = minutes / 60;
+  if (hours < 10) return `${hours.toFixed(1).replace(/\.0$/, "")} 小时`;
+  return `${Math.round(hours).toLocaleString("zh-CN")} 小时`;
+};
+
+const totalHours = library
+  ? Math.round(library.totalMinutes / 60).toLocaleString("zh-CN")
+  : null;
+
+const totalLabel = (minutes: number) =>
+  minutes > 0 ? `总 ${fmtMinutes(minutes)}` : "未启动";
+const recentLabel = (minutes: number) => `近两周 ${fmtMinutes(minutes)}`;
+
+const visibleCount = games.length;
+const defaultLabel = "全部";
+
+const description = library
+  ? `Snark 的 Steam 游戏库：${library.libraryCount} 款游戏，共 ${totalHours} 小时。`
+  : "Snark 的 Steam 游戏库。";
+---
+
+<BaseLayout title="游戏库" description={description}>
+  <div class="page-shell page-shell--medium games-shell">
+    <SiteDock active="games" mode="links" />
+    <div class="games-main">
+    <header class="page-head">
+      <div class="page-head__row">
+        <h1 class="page-head__title">游戏库</h1>
+        {library && totalHours && (
+          <p class="page-head__aside">{library.libraryCount} 款 · {totalHours} 小时</p>
+        )}
+      </div>
+    </header>
+
+    {games.length === 0 ? (
+      <p class="empty-note">Steam 游戏库暂不可用。</p>
+    ) : (
+      <>
+        <div class="games-filter" role="tablist" aria-label="筛选游戏">
+          {filters.map((filter) => (
+            <button
+              type="button"
+              class="games-chip"
+              role="tab"
+              data-game-filter={filter.id}
+              aria-selected={defaultFilter === filter.id ? "true" : "false"}
+              aria-controls="game-wall"
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+
+        <p class="sr-only" role="status" aria-live="polite" data-games-status>
+          {defaultLabel}：{visibleCount} 款
+        </p>
+
+        <ul class="game-wall" id="game-wall">
+          {games.map((game) => {
+            const isRecent = game.playtime2Weeks > 0;
+            const isPlayed = game.playtimeForever > 0;
+            return (
+              <li
+                class="game-cell"
+                data-game-card
+                data-recent={isRecent ? "1" : "0"}
+                data-played={isPlayed ? "1" : "0"}
+                data-recent-minutes={String(game.playtime2Weeks)}
+                data-total-minutes={String(game.playtimeForever)}
+                data-recent-label={recentLabel(game.playtime2Weeks)}
+                data-total-label={totalLabel(game.playtimeForever)}
+                data-name={game.name}
+              >
+                <a
+                  class="game-card"
+                  href={`https://store.steampowered.com/app/${game.appid}/`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`${game.name} · ${totalLabel(game.playtimeForever)}`}
+                >
+                  <span class="game-card__cover">
+                    <img
+                      src={game.cover}
+                      alt=""
+                      width="460"
+                      height="215"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </span>
+                  <span class="game-card__name">{game.name}</span>
+                  <span class="game-card__meta" data-game-meta>
+                    {totalLabel(game.playtimeForever)}
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </>
+    )}
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const prefersReduced = () =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let enterTimer = 0;
+
+  function initGames() {
+    const wall = document.getElementById("game-wall");
+    if (!wall || wall.dataset.bound === "1") return;
+    wall.dataset.bound = "1";
+
+    const cards = Array.from(
+      wall.querySelectorAll<HTMLElement>("[data-game-card]")
+    );
+    const chips = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("[data-game-filter]")
+    );
+    const status = document.querySelector<HTMLElement>("[data-games-status]");
+    if (cards.length === 0 || chips.length === 0) return;
+
+    const labelOf = (chip: HTMLButtonElement | undefined) =>
+      chip?.textContent?.trim() ?? "全部";
+
+    const setFilter = (filter: string, animate = true) => {
+      const isRecent = filter === "recent";
+      const visible: {
+        card: HTMLElement;
+        wasHidden: boolean;
+        key: number;
+      }[] = [];
+
+      for (const card of cards) {
+        const show =
+          filter === "all" ||
+          (isRecent ? card.dataset.recent === "1" : card.dataset.played === "1");
+        const wasHidden = card.hidden;
+        card.hidden = !show;
+        card.classList.remove("is-entering");
+        if (!show) continue;
+        const meta = card.querySelector<HTMLElement>("[data-game-meta]");
+        if (meta) {
+          meta.textContent = isRecent
+            ? card.dataset.recentLabel ?? ""
+            : card.dataset.totalLabel ?? "";
+        }
+        visible.push({
+          card,
+          wasHidden,
+          key: Number(
+            isRecent
+              ? card.dataset.recentMinutes
+              : card.dataset.totalMinutes
+          ),
+        });
+      }
+
+      visible.sort(
+        (a, b) =>
+          b.key - a.key ||
+          (a.card.dataset.name ?? "").localeCompare(
+            b.card.dataset.name ?? "",
+            "zh-CN"
+          )
+      );
+
+      visible.forEach((entry, index) => {
+        entry.card.style.order = String(index);
+        if (animate && entry.wasHidden && !prefersReduced()) {
+          entry.card.style.setProperty(
+            "--enter-delay",
+            `${Math.min(index * 18, 180)}ms`
+          );
+          entry.card.classList.add("is-entering");
+        }
+        // 首屏/筛选后第一排立刻拉图：被 hidden 过的 lazy img 在重新显示时
+        // 可能仍要等一次滚动才触发，切到「全部」会先看到一排空纸底。
+        if (index < 8) {
+          const img = entry.card.querySelector<HTMLImageElement>("img");
+          if (img && !img.complete) img.loading = "eager";
+        }
+      });
+
+      window.clearTimeout(enterTimer);
+      enterTimer = window.setTimeout(() => {
+        cards.forEach((card) => card.classList.remove("is-entering"));
+      }, 420);
+
+      if (status) {
+        status.textContent = `${labelOf(
+          chips.find((chip) => chip.dataset.gameFilter === filter)
+        )}：${visible.length} 款`;
+      }
+    };
+
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        chips.forEach((c) =>
+          c.setAttribute("aria-selected", String(c === chip))
+        );
+        setFilter(chip.dataset.gameFilter ?? "all");
+      });
+      chip.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const index = chips.indexOf(chip);
+        const dir = event.key === "ArrowRight" ? 1 : -1;
+        const next = chips[(index + dir + chips.length) % chips.length];
+        next.focus();
+        chips.forEach((c) =>
+          c.setAttribute("aria-selected", String(c === next))
+        );
+        setFilter(next.dataset.gameFilter ?? "all");
+      });
+    });
+
+    const active =
+      chips.find((chip) => chip.getAttribute("aria-selected") === "true") ??
+      chips[0];
+    setFilter(active.dataset.gameFilter ?? "all", false);
+
+    // 个别软件/工具没有 Steam header 图：隐藏破图，留纸底
+    wall.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+      if (img.dataset.coverBound === "1") return;
+      img.dataset.coverBound = "1";
+      const markEmpty = () =>
+        img.closest(".game-card__cover")?.classList.add("is-empty");
+      if (img.complete && img.naturalWidth === 0) markEmpty();
+      img.addEventListener("error", markEmpty, { once: true });
+    });
+  }
+
+  document.addEventListener("astro:page-load", initGames);
+  initGames();
+</script>
+
+<style>
+  /* 桌面端给固定 dock 留出与关于页一致的 64px 首列 clearance */
+  @media (min-width: 768px) {
+    .games-shell {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr);
+      gap: clamp(1rem, 2.5vw, 2rem);
+      align-items: start;
+    }
+    .games-main {
+      grid-column: 2;
+      min-width: 0;
+    }
+  }
+
+  .games-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: -0.85rem 0 1.6rem;
+  }
+  .games-chip {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    padding: 0.42rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgba(28, 28, 28, 0.12);
+    /* 纯纸底：页面本身是实色纸，不需要磨砂；也避免 backdrop-filter
+       在部分渲染路径下把选中态合成成一团灰。 */
+    background: rgba(254, 253, 248, 0.92);
+    color: var(--color-ed-muted);
+    cursor: pointer;
+    transition:
+      color 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease;
+  }
+  .games-chip:hover {
+    color: var(--color-ed-fg);
+    border-color: rgba(28, 28, 28, 0.28);
+  }
+  .games-chip.is-active,
+  .games-chip[aria-selected="true"] {
+    background: var(--color-ed-fg);
+    color: var(--color-ed-bg);
+    border-color: var(--color-ed-fg);
+  }
+
+  .game-wall {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.6rem 1.1rem;
+  }
+  .game-cell {
+    min-width: 0;
+  }
+
+  .game-card {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  .game-card__cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 460 / 215;
+    overflow: hidden;
+    border: 1px solid var(--color-ed-hairline);
+    border-radius: 2px;
+    background: rgba(28, 28, 28, 0.04);
+    transition:
+      transform 260ms var(--ease-ed),
+      box-shadow 260ms var(--ease-ed);
+  }
+  .game-card__cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 420ms var(--ease-ed);
+  }
+  .game-card__cover.is-empty img {
+    display: none;
+  }
+  .game-card__name {
+    display: block;
+    margin-top: 0.55rem;
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    line-height: 1.35;
+    color: var(--color-ed-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 160ms var(--ease-ed);
+  }
+  .game-card__meta {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+    color: var(--color-ed-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  .game-card:focus-visible .game-card__cover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 30px -20px rgba(60, 48, 30, 0.55);
+  }
+  .game-card:active .game-card__cover {
+    transform: scale(0.99);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .game-card:hover .game-card__cover {
+      transform: translateY(-3px);
+      box-shadow: 0 18px 30px -20px rgba(60, 48, 30, 0.55);
+    }
+    .game-card:hover .game-card__cover img {
+      transform: scale(1.03);
+    }
+    .game-card:hover .game-card__name {
+      color: var(--color-ed-accent);
+    }
+  }
+
+  /* 筛选重排：新出现的卡片 180ms 淡入上浮，按列错峰 */
+  .game-cell.is-entering {
+    animation: game-cell-in 180ms var(--ease-ed) both;
+    animation-delay: var(--enter-delay, 0ms);
+  }
+  @keyframes game-cell-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .game-wall {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 639px) {
+    .game-wall {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem 0.9rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .games-chip,
+    .game-card__cover,
+    .game-card__cover img,
+    .game-card__name {
+      transition: none;
+    }
+    .game-card:hover .game-card__cover,
+    .game-card:focus-visible .game-card__cover,
+    .game-card:hover .game-card__cover img,
+    .game-card:active .game-card__cover {
+      transform: none;
+    }
+    .game-cell.is-entering {
+      animation: none;
+    }
+  }
+</style>

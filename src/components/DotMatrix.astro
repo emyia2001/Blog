@@ -1,0 +1,106 @@
+---
+/**
+ * 5×7 / 4×5 点阵文本：归档年份、车票票号这类「印刷数据」用。
+ * 用 CSS grid 的实心小方块而非字符，避免小字号在部分浏览器被最小字号限制。
+ */
+interface Props {
+  text: string;
+  font?: "5x7" | "4x5";
+  /** 单个像素方块的 CSS 尺寸（数字按 px，字符串原样输出，可传 clamp()） */
+  cell?: number | string;
+  /** 方块间距（同上） */
+  gap?: number | string;
+}
+
+const { text, font = "5x7", cell = 3.5, gap = 1 } = Astro.props;
+const cellCss = typeof cell === "number" ? `${cell}px` : cell;
+const gapCss = typeof gap === "number" ? `${gap}px` : gap;
+
+const FONT_5X7: Record<string, string[]> = {
+  "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+  "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+  "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+  "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+  "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+  "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+  "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+  "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+  "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+  "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+};
+
+const FONT_4X5: Record<string, string[]> = {
+  "0": ["1111", "1001", "1001", "1001", "1111"],
+  "1": ["0100", "1100", "0100", "0100", "1110"],
+  "2": ["1110", "0001", "0110", "1000", "1111"],
+  "3": ["1110", "0001", "0110", "0001", "1110"],
+  "4": ["1001", "1001", "1111", "0001", "0001"],
+  "5": ["1111", "1000", "1110", "0001", "1110"],
+  "6": ["0111", "1000", "1110", "1001", "0110"],
+  "7": ["1111", "0001", "0010", "0100", "0100"],
+  "8": ["0110", "1001", "0110", "1001", "0110"],
+  "9": ["0110", "1001", "0111", "0001", "1110"],
+  S: ["0111", "1000", "0110", "0001", "1110"],
+  N: ["1001", "1101", "1011", "1001", "1001"],
+  "-": ["0000", "0000", "1111", "0000", "0000"],
+  " ": ["0000", "0000", "0000", "0000", "0000"],
+};
+
+const glyphs = font === "4x5" ? FONT_4X5 : FONT_5X7;
+const rows = font === "4x5" ? 5 : 7;
+const chars = text.toUpperCase().split("");
+const blank = glyphs[" "];
+const charW = blank[0].length;
+const cols = chars.reduce(
+  (sum, ch, i) =>
+    sum + (glyphs[ch]?.[0].length ?? charW) + (i < chars.length - 1 ? 1 : 0),
+  0
+);
+
+const cells: boolean[] = [];
+for (let y = 0; y < rows; y++) {
+  chars.forEach((ch, i) => {
+    const glyph = glyphs[ch] ?? blank;
+    const bits = glyph[y] ?? "";
+    for (let x = 0; x < charW; x++) cells.push(bits[x] === "1");
+    if (i < chars.length - 1) cells.push(false);
+  });
+}
+---
+
+<span
+  class="dot-matrix"
+  style={`--dm-cols:${cols};--dm-cell:${cellCss};--dm-gap:${gapCss}`}
+  role="img"
+  aria-label={text}
+>
+  {cells.map((on) => (
+    <i class:list={["dot-matrix__cell", on && "is-on"]} aria-hidden="true"></i>
+  ))}
+</span>
+
+<style>
+  .dot-matrix {
+    display: inline-grid;
+    grid-template-columns: repeat(var(--dm-cols), var(--dm-cell));
+    grid-auto-rows: var(--dm-cell);
+    gap: var(--dm-gap);
+    line-height: 0;
+    vertical-align: middle;
+  }
+
+  .dot-matrix__cell {
+    display: block;
+    width: var(--dm-cell);
+    height: var(--dm-cell);
+    background: transparent;
+  }
+
+  .dot-matrix__cell.is-on {
+    background: currentColor;
+  }
+</style>

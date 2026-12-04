@@ -168,6 +168,12 @@ const { src, title, gated = false, inline = false } = Astro.props;
     .mp-eq {
       display: none;
     }
+    /* 内联曲目行的 #id 规则特异性更高，必须在同一层再压一次，
+       否则 reduced 下 ♪ 与均衡器会同时显示且动画继续跑 */
+    #mp-track.is-playing .mp-eq {
+      display: none;
+      animation: none;
+    }
     /* 无动效环境：曲目行保留 ♪ 字形（配合砖红色提示播放态），进度线不动 */
     #mp-track.is-playing #mp-glyph {
       display: inline;
@@ -432,9 +438,12 @@ const { src, title, gated = false, inline = false } = Astro.props;
         this.track.addEventListener("click", () => this.toggle());
       } else {
         this.btn?.addEventListener("click", () => {
+          const hadFocus = document.activeElement === this.btn;
           this.showBar();
           if (this.btn) this.btn.style.display = "none";
           this.play(true); // 用户主动点击：立即出声
+          // 圆形按钮被 display:none 后焦点会掉 body；交给播放条主按钮
+          if (hadFocus) this.playBtn?.focus({ preventScroll: true });
         });
 
         this.playBtn?.addEventListener("click", () => this.toggle());
@@ -508,7 +517,16 @@ const { src, title, gated = false, inline = false } = Astro.props;
       const bar = this.bar;
       if (!bar) return;
       bar.classList.remove("mp-visible");
-      bar.style.display = "none";
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        bar.style.display = "none";
+        return;
+      }
+      // 与入场对称：240ms 淡出后再 display:none；期间 showBar 重开会取消收口
+      window.setTimeout(() => {
+        if (this.bar === bar && !bar.classList.contains("mp-visible")) {
+          bar.style.display = "none";
+        }
+      }, 240);
     }
 
     setIcons(isPlaying: boolean): void {

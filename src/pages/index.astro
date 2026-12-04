@@ -3,6 +3,8 @@ import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { Icon } from "astro-icon/components";
 import { readingTime } from "../utils/readingTime";
+import AsciiAvatar from "../components/AsciiAvatar.astro";
+import DotMatrix from "../components/DotMatrix.astro";
 import ContributionHeatmap from "../components/ContributionHeatmap.astro";
 import TagCloud from "../components/TagCloud.astro";
 import { fetchContributions } from "../utils/contributions";
@@ -11,6 +13,7 @@ import {
   SITE_NAME,
   SITE_AVATAR,
   SITE_DESCRIPTION,
+  SITE_MOTTO,
   SITE_SOCIAL,
   SITE_CREATED,
   WEATHER_FALLBACK,
@@ -95,19 +98,23 @@ const fmtYearMonth = (d: Date) =>
         <!-- 主票：名称行（证件照 + 标题）→ 介绍 → 字段行 -->
         <div class="ticket__main">
           <div class="ticket__body">
-              <div class="ticket__head">
-              <img
-                class="ticket__avatar"
-                src={SITE_AVATAR}
-                alt={SITE_NAME}
-                width="256"
-                height="256"
-                loading="eager"
-                decoding="async"
-              />
-              <p class="ticket__name">{SITE_NAME}</p>
+            <div class="ticket__intro">
+              <AsciiAvatar shape="rounded">
+                <img
+                  class="ticket__avatar"
+                  src={SITE_AVATAR}
+                  alt={SITE_NAME}
+                  width="256"
+                  height="256"
+                  loading="eager"
+                  decoding="async"
+                />
+              </AsciiAvatar>
+              <div class="ticket__intro-text">
+                <p class="ticket__name">{SITE_NAME}</p>
+                <p class="ticket__desc">「{SITE_MOTTO}」</p>
+              </div>
             </div>
-            <p class="ticket__desc">{SITE_DESCRIPTION}</p>
             <p class="ticket__meta">
               <span>发行 {createdYm}</span>
               <span class="ticket__meta-dot" aria-hidden="true">·</span>
@@ -131,9 +138,15 @@ const fmtYearMonth = (d: Date) =>
               <span class="ticket__data-key">运行</span>
               <span class="ticket__data-val">{daysNum} 天</span>
             </p>
-            <p class="ticket__data-row">
+            <p class="ticket__data-row ticket__data-row--serial">
               <span class="ticket__data-key">票号</span>
-              <span class="ticket__data-val">SN-{ticketNo}</span>
+              <span class="ticket__data-val">
+                <DotMatrix
+                  text={`SN-${ticketNo}`}
+                  cell="clamp(1.45px, 0.06vw + 1.2px, 2.1px)"
+                  gap="0.4px"
+                />
+              </span>
             </p>
           </div>
           <svg class="ticket__barcode" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
@@ -427,7 +440,6 @@ const fmtYearMonth = (d: Date) =>
     const span = Math.max(runway.offsetHeight - cover.offsetHeight, 1);
     const p = Math.min(Math.max(window.scrollY / span, 0), 1);
     cover.style.setProperty("--tear", p.toFixed(4));
-    cover.classList.toggle("is-torn", p >= 0.999);
   }
 
   function scheduleTear() {
@@ -467,7 +479,16 @@ const fmtYearMonth = (d: Date) =>
   }
   .ticket {
     --tear-d: 7px; /* 锯齿深度 = 主票与存根的嵌合重叠量 */
-    --stub-w: 148px; /* 存根宽 */
+    --stub-w: clamp(96px, 22%, 210px); /* 存根宽随票面 22%，手机 96、宽屏 210 */
+    --ticket-name-size: clamp(2.125rem, 4.6vw, 3.75rem);
+    --ticket-desc-size: clamp(1.0625rem, 1.7vw, 1.5rem);
+    --ticket-desc-gap: clamp(10px, 1vw, 12px);
+    /* 证件照跨「标题 + 简介」两行，高度随文字块推导 */
+    --ticket-avatar-size: calc(
+      var(--ticket-name-size) * 1.05 +
+        var(--ticket-desc-gap) +
+        var(--ticket-desc-size) * 1.75
+    );
     --pull: clamp(0, calc(var(--tear, 0) * 10), 1);
     --rip: clamp(0, calc((var(--tear, 0) - 0.1) * 2.2222), 1);
     --fly-stub: clamp(0, calc((var(--tear, 0) - 0.55) * 3.8), 1);
@@ -475,7 +496,7 @@ const fmtYearMonth = (d: Date) =>
     position: relative;
     display: grid;
     grid-template-columns: 1fr var(--stub-w);
-    width: min(680px, calc(100vw - 48px));
+    width: min(clamp(820px, 62vw, 1280px), calc(100vw - 48px));
   }
   /* 阴影载体：主票/存根各一块，分别跟随对应半块离场并淡出，
      避免票根飞走后残留整卡矩形影；拼缝处的轻微重叠若隐若现，
@@ -513,7 +534,13 @@ const fmtYearMonth = (d: Date) =>
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 30px 30px 30px 36px;
+    /* 简介收成一行后靠 min-height 维持票面体量，不变成细长条 */
+    min-height: clamp(240px, 20vw, 380px);
+    padding:
+      clamp(20px, 2.8vw, 44px)
+      clamp(16px, 3.1vw, 48px)
+      clamp(20px, 2.8vw, 44px)
+      clamp(16px, 3.4vw, 52px);
     background: #fff;
     border: 1px solid var(--color-ed-hairline);
     border-right: 0;
@@ -548,8 +575,8 @@ const fmtYearMonth = (d: Date) =>
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
-    gap: 4px;
-    padding: 18px 12px;
+    gap: clamp(4px, 0.45vw, 5px);
+    padding: clamp(14px, 1.7vw, 26px) clamp(8px, 1.1vw, 16px);
     background: #fff;
     border: 1px solid var(--color-ed-hairline);
     border-left: 0;
@@ -650,16 +677,17 @@ const fmtYearMonth = (d: Date) =>
   /* 票面文字 */
   .ticket__name {
     font-family: var(--font-serif);
-    font-size: clamp(2.125rem, 5.5vw, 3.25rem);
+    font-size: var(--ticket-name-size);
     line-height: 1.05;
     letter-spacing: 0.02em;
   }
   .ticket__desc {
-    margin-top: 10px;
+    margin-top: var(--ticket-desc-gap);
     color: var(--color-ed-muted);
-    font-size: 0.9375rem;
+    font-size: var(--ticket-desc-size);
     line-height: 1.75;
-    max-width: 40ch;
+    /* 不再用 42ch 截断：宽屏一行放下，窄屏由 pretty 选更自然的断点 */
+    text-wrap: pretty;
   }
   .ticket__meta {
     display: flex;
@@ -667,10 +695,10 @@ const fmtYearMonth = (d: Date) =>
     row-gap: 4px;
     align-items: baseline;
     gap: 0.5rem;
-    margin-top: 16px;
-    padding-top: 12px;
+    margin-top: clamp(14px, 2vw, 24px);
+    padding-top: clamp(10px, 1.4vw, 16px);
     border-top: 1px solid var(--color-ed-hairline);
-    font-size: 0.75rem;
+    font-size: clamp(0.75rem, 1vw, 0.875rem);
     letter-spacing: 0.08em;
     color: var(--color-ed-subtle);
     font-variant-numeric: tabular-nums;
@@ -678,41 +706,79 @@ const fmtYearMonth = (d: Date) =>
   .ticket__meta > span {
     white-space: nowrap;
   }
-  /* 名称行：证件照与标题同高并排（logo 锁定式） */
-  .ticket__head {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  /* 证件照跨「标题 + 简介」两行：左侧方图，右侧标题/题词上下排 */
+  .ticket__intro {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: clamp(10px, 1.2vw, 16px);
+    align-items: start;
+  }
+  .ticket__intro-text {
+    min-width: 0;
   }
   .ticket__avatar {
     display: block;
-    width: 54px;
-    height: 54px;
-    border-radius: 10px;
+    width: var(--ticket-avatar-size);
+    height: var(--ticket-avatar-size);
+    border-radius: clamp(8px, 1vw, 12px);
     object-fit: cover;
   }
   .ticket__body {
     min-width: 0;
   }
+  /* ≥1000px：名字左侧、发行/里程右上、简介整行铺开并压一条底线 */
+  @media (min-width: 1000px) {
+    .ticket__body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "intro meta";
+      column-gap: clamp(1.5rem, 3vw, 3rem);
+      row-gap: clamp(10px, 1.2vw, 16px);
+      align-items: start;
+    }
+    .ticket__intro {
+      grid-area: intro;
+    }
+    .ticket__desc {
+      width: fit-content;
+      padding-bottom: clamp(12px, 1.5vw, 18px);
+      border-bottom: 1px solid var(--color-ed-hairline);
+    }
+    .ticket__meta {
+      grid-area: meta;
+      display: flex;
+      flex-wrap: nowrap;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.35rem;
+      margin: 0;
+      padding: 0;
+      border-top: 0;
+      text-align: right;
+    }
+    .ticket__meta-dot {
+      display: none;
+    }
+  }
   /* 存根看板：日期 + 天气（天气按访客位置，加载后填充）。
      日期与正文同款无衬线（用户要求与文字字体一致） */
   .ticket__board-date {
-    font-size: 0.8125rem;
+    font-size: clamp(0.8125rem, 1.15vw, 1.0625rem);
     letter-spacing: 0.04em;
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
   .ticket__board-week {
-    font-size: 0.625rem;
+    font-size: clamp(0.625rem, 0.9vw, 0.8125rem);
     letter-spacing: 0.16em;
     color: var(--color-ed-subtle);
     text-align: center;
   }
   .ticket__board-weather {
-    margin-top: 10px;
-    padding-top: 10px;
+    margin-top: clamp(8px, 1vw, 12px);
+    padding-top: clamp(8px, 1vw, 12px);
     border-top: 1px dashed var(--color-ed-rule);
-    font-size: 0.75rem;
+    font-size: clamp(0.75rem, 1vw, 1rem);
     letter-spacing: 0.04em;
     color: var(--color-ed-muted);
     text-align: center;
@@ -722,9 +788,9 @@ const fmtYearMonth = (d: Date) =>
   .ticket__data {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    margin-top: 10px;
-    padding-top: 10px;
+    gap: clamp(4px, 0.5vw, 6px);
+    margin-top: clamp(8px, 1vw, 12px);
+    padding-top: clamp(8px, 1vw, 12px);
     border-top: 1px dashed var(--color-ed-rule);
   }
   .ticket__data-row {
@@ -732,21 +798,30 @@ const fmtYearMonth = (d: Date) =>
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    font-size: 0.6875rem;
+    font-size: clamp(0.6875rem, 0.95vw, 0.875rem);
     letter-spacing: 0.04em;
     color: var(--color-ed-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  /* 票号点阵单独占一行：窄存根里不会和「票号」标签挤在一起 */
+  .ticket__data-row--serial {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .ticket__data-row--serial .ticket__data-val {
+    width: 100%;
+  }
   .ticket__data-key {
-    font-size: 0.625rem;
+    font-size: clamp(0.625rem, 0.8vw, 0.75rem);
     color: var(--color-ed-subtle);
   }
   .ticket__barcode {
     display: block;
     width: 100%;
-    height: 22px;
-    margin-top: 4px;
+    height: clamp(18px, 2vw, 28px);
+    margin-top: clamp(4px, 0.6vw, 5px);
     color: var(--color-ed-fg);
     opacity: 0.82;
   }
@@ -774,49 +849,6 @@ const fmtYearMonth = (d: Date) =>
       transform: translate(-50%, 7px);
     }
   }
-  /* 窄屏：收窄存根与证件照；检票章隐藏（避免与正文挤字） */
-  @media (max-width: 559px) {
-    .ticket {
-      --stub-w: 96px;
-      width: calc(100vw - 40px);
-    }
-    .ticket__main {
-      padding: 20px 16px;
-    }
-    .ticket__head {
-      gap: 10px;
-    }
-    .ticket__avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 8px;
-    }
-    .ticket__stub {
-      gap: 4px;
-      padding: 14px 8px;
-    }
-    .ticket__board-date {
-      font-size: 0.75rem;
-    }
-    .ticket__board-week {
-      font-size: 0.5625rem;
-      letter-spacing: 0.1em;
-    }
-    .ticket__board-weather {
-      margin-top: 8px;
-      padding-top: 8px;
-      font-size: 0.625rem;
-    }
-    .ticket__data-row {
-      font-size: 0.5625rem;
-    }
-    .ticket__data-key {
-      font-size: 0.5rem;
-    }
-    .ticket__barcode {
-      height: 18px;
-    }
-  }
   /* 减弱动效：位移/旋转归零，撕开退化为裂缝生长 + 两半原地消隐 */
   @media (prefers-reduced-motion: reduce) {
     .ticket__main {
@@ -824,6 +856,15 @@ const fmtYearMonth = (d: Date) =>
       opacity: calc(1 - var(--fly-main, 0));
     }
     .ticket__stub {
+      transform: none;
+      opacity: calc(1 - var(--fly-stub, 0));
+    }
+    /* 阴影与票体同一降级：不做位移/旋转，只随票体淡出 */
+    .ticket__shadow--main {
+      transform: none;
+      opacity: calc(1 - var(--fly-main, 0));
+    }
+    .ticket__shadow--stub {
       transform: none;
       opacity: calc(1 - var(--fly-stub, 0));
     }

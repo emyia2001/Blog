@@ -12,6 +12,7 @@
   type State = {
     overlay: HTMLElement;
     img: HTMLImageElement;
+    closeBtn: HTMLButtonElement;
     tx: number;
     ty: number;
     scale: number;
@@ -20,6 +21,8 @@
   };
 
   let state: State | null = null;
+  // 正在退场的 overlay：关闭 200ms 内再点图片时先摘掉它，避免两个 overlay 叠在一起
+  let closingOverlay: HTMLElement | null = null;
 
   // 与全站动效令牌 --ease-ed（src/styles/editorial.css）保持一致，改一处需同步
   const EASE_ED = "cubic-bezier(0.16, 1, 0.3, 1)";
@@ -57,9 +60,19 @@
     if (!s) return;
     // 立即释放 state：避免连按 Esc / 连点造成重入
     state = null;
-    document.body.style.overflow = "";
+    closingOverlay = s.overlay;
+    // 退场期间不再接收指针；否则点空白会反复触发旧 overlay 的 close
+    s.overlay.style.pointerEvents = "none";
 
-    const finish = () => s.overlay.remove();
+    const finish = () => {
+      s.overlay.remove();
+      if (closingOverlay === s.overlay) closingOverlay = null;
+      // 若退场中又打开了新 overlay，滚动锁与焦点都归新 overlay 管
+      if (!state && !closingOverlay) {
+        document.body.style.overflow = "";
+        if (s.origin?.isConnected) s.origin.focus({ preventScroll: true });
+      }
+    };
     const origin = s.origin;
     const target = origin && origin.isConnected ? origin.getBoundingClientRect() : null;
 
@@ -92,8 +105,33 @@
 
   function open(src: string, alt: string, origin: HTMLImageElement | null) {
     if (state) close(true);
+    // 退场中的旧 overlay 立即摘掉，保证同一时刻只有一个灯箱
+    if (closingOverlay) {
+      closingOverlay.remove();
+      closingOverlay = null;
+    }
     const overlay = document.createElement("div");
     overlay.className = "lightbox-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", alt ? `图片预览：${alt}` : "图片预览");
+    overlay.tabIndex = -1;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "lightbox-close";
+    closeBtn.setAttribute("aria-label", "关闭图片预览");
+    closeBtn.innerHTML = "&times;";
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      close();
+    });
+    // 只有一个可聚焦控件：Tab 全部留在关闭按钮上
+    overlay.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      e.preventDefault();
+      closeBtn.focus();
+    });
 
     const img = new Image();
     img.src = src;
@@ -103,7 +141,7 @@
     // 入场前不可见：等图有尺寸后再从原图位置飞入，避免先闪一下最终尺寸
     img.style.opacity = "0";
 
-    const s: State = { overlay, img, tx: 0, ty: 0, scale: 1, origin };
+    const s: State = { overlay, img, closeBtn, tx: 0, ty: 0, scale: 1, origin };
     state = s;
 
     overlay.addEventListener("click", (e: Event) => {
@@ -152,8 +190,9 @@
     overlay.addEventListener("pointerup", () => (dragging = false));
 
     document.body.style.overflow = "hidden";
-    overlay.appendChild(img);
+    overlay.append(img, closeBtn);
     document.documentElement.appendChild(overlay);
+    requestAnimationFrame(() => closeBtn.focus({ preventScroll: true }));
 
     // 蒙层入场：transition 而非 keyframe，中途关闭可平滑重定向（与图片 FLIP 同节奏 320ms）。
     // reduced-motion：不做 FLIP 只留淡入，蒙层也改用 150ms linear 的 opacity-only 过渡
@@ -215,6 +254,21 @@
     }
   }
 
+  function initProseImages() {
+    document.querySelectorAll<HTMLImageElement>(".prose img").forEach((img) => {
+      // 链接内的图片保留链接语义，不额外加 button role；鼠标点击仍进灯箱
+      if (img.closest("a")) return;
+      if (img.dataset.lightboxBound === "1") return;
+      img.dataset.lightboxBound = "1";
+      if (!img.hasAttribute("tabindex")) img.tabIndex = 0;
+      img.setAttribute("role", "button");
+      img.setAttribute(
+        "aria-label",
+        img.alt ? `查看大图：${img.alt}` : "查看大图"
+      );
+    });
+  }
+
   function initLightbox() {
     // 事件挂在 document 上：ViewTransitions 换页后无需重建
     document.addEventListener("click", (e: Event) => {
@@ -227,16 +281,27 @@
       e.preventDefault();
       open(src, target.alt, target);
     });
+    document.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const target = e.target as HTMLElement;
+      if (!(target instanceof HTMLImageElement) || !target.closest(".prose")) return;
+      const src = target.currentSrc || target.src;
+      if (!src) return;
+      e.preventDefault();
+      open(src, target.alt, target);
+    });
   }
 
   document.addEventListener("astro:page-load", () => {
     // 换页时旧蒙层没有意义，立即摘除（不做反向动画）
     if (state) close(true);
+    initProseImages();
   });
   document.addEventListener("keydown", (e: KeyboardEvent) => {
     if (e.key === "Escape") close();
   });
   initLightbox();
+  initProseImages();
 </script>
 
 <style is:global>
@@ -261,6 +326,33 @@
     -webkit-user-drag: none;
     touch-action: none;
     will-change: transform, opacity;
+  }
+
+  /* 明确的关闭控件：触屏没有 Esc，也让灯箱有可聚焦的第一个控件 */
+  .lightbox-close {
+    position: fixed;
+    top: 1.25rem;
+    right: 1.25rem;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 1px solid rgba(249, 248, 246, 0.28);
+    border-radius: 999px;
+    background: rgba(20, 20, 20, 0.55);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #f9f8f6;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .lightbox-close:focus-visible {
+    outline: 2px solid #f9f8f6;
+    outline-offset: 2px;
   }
 
   /* reduced-motion：开场的蒙层淡入由脚本按 prefersReducedMotion() 降为 150ms linear

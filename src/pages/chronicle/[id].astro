@@ -115,6 +115,11 @@ const title = entry.data.title ?? fmtLong(entry.data.date);
     font-size: 2rem;
     line-height: 1.35;
     color: var(--color-ed-fg);
+    /* 长文入口卡 → 详情页标题：共享元素 */
+    view-transition-name: chronicle-title;
+  }
+  .chronicle__title.vt-off {
+    view-transition-name: none;
   }
   .chronicle__date {
     margin: 0.9rem 0 0;
@@ -177,21 +182,10 @@ const title = entry.data.title ?? fmtLong(entry.data.date);
 </style>
 
 <script>
-  // 点赞：与动态流共用 /api/likes 与本地记忆（按锚点记账，两处状态一致）
+  // 点赞：与动态流共用 /api/likes 与本地记忆（按锚点记账，两处状态一致）。
+  // ClientRouter 换页不会重新执行本模块，因此必须按 astro:page-load 重新绑定新按钮。
   const LIKE_STORAGE_KEY = "snark_moment_likes";
-  const btn = document.querySelector<HTMLButtonElement>(".chronicle-like");
-  const countEl = btn?.querySelector<HTMLElement>(".chronicle-like__count");
-  const anchor = btn?.dataset.like ?? "";
 
-  function paintCount(n: number) {
-    if (!countEl) return;
-    if (n > 0) {
-      countEl.textContent = String(n);
-      countEl.hidden = false;
-    } else {
-      countEl.hidden = true;
-    }
-  }
   function loadLikes(): Record<string, number> {
     try {
       return JSON.parse(localStorage.getItem(LIKE_STORAGE_KEY) || "{}");
@@ -200,7 +194,24 @@ const title = entry.data.title ?? fmtLong(entry.data.date);
     }
   }
 
-  if (btn && anchor) {
+  function initChronicleLike() {
+    const btn = document.querySelector<HTMLButtonElement>(".chronicle-like");
+    if (!btn || btn.dataset.likeBound === "1") return;
+    const anchor = btn.dataset.like ?? "";
+    if (!anchor) return;
+    btn.dataset.likeBound = "1";
+    const countEl = btn.querySelector<HTMLElement>(".chronicle-like__count");
+
+    const paintCount = (n: number) => {
+      if (!countEl) return;
+      if (n > 0) {
+        countEl.textContent = String(n);
+        countEl.hidden = false;
+      } else {
+        countEl.hidden = true;
+      }
+    };
+
     // 恢复本地点赞状态 + 拉聚合数
     if (loadLikes()[anchor]) btn.setAttribute("aria-pressed", "true");
     fetch("/api/likes")
@@ -209,6 +220,7 @@ const title = entry.data.title ?? fmtLong(entry.data.date);
         if (data?.likes) paintCount(data.likes[anchor] ?? 0);
       })
       .catch(() => {});
+
     btn.addEventListener("click", () => {
       const liked = btn.getAttribute("aria-pressed") === "true";
       btn.setAttribute("aria-pressed", liked ? "false" : "true");
@@ -225,4 +237,7 @@ const title = entry.data.title ?? fmtLong(entry.data.date);
         .catch(() => {});
     });
   }
+
+  document.addEventListener("astro:page-load", initChronicleLike);
+  initChronicleLike();
 </script>

@@ -83,7 +83,7 @@ const related = published
            横屏把正文拉成 55+ 字/行的长条。 -->
       <article class="min-w-0 order-2 mx-auto w-full max-w-[47rem] lg:order-1" data-pagefind-body>
         <header class="mb-10">
-          <h1 id="article-top" class="font-serif text-3xl md:text-5xl leading-tight text-[var(--color-ed-fg)]" data-char-wipe>
+          <h1 id="article-top" class="article-title font-serif text-3xl md:text-5xl leading-tight text-[var(--color-ed-fg)]" data-char-wipe>
             {title}
           </h1>
           <div class="mt-4 flex items-center gap-3 text-xs text-[var(--color-ed-subtle)] ed-in" style="--d: 480ms">
@@ -305,10 +305,8 @@ const related = published
   // 初始化 / 换页 / 改窗口尺寸时同步抽屉的 inert 与 aria 状态
   function initTocDrawer() {
     syncTocInert();
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const panel = document.getElementById("toc-panel");
-      if (panel) panel.style.transition = "none";
-    }
+    // reduced-motion 的降级交给 CSS（150ms opacity），不要写内联 transition:none——
+    // 内联样式优先级更高，会把淡出也一并杀掉。
   }
   document.addEventListener("astro:page-load", initTocDrawer);
   window.addEventListener("resize", syncTocInert, { passive: true });
@@ -348,6 +346,13 @@ const related = published
       const id = tocLink.getAttribute("data-toc");
       if (id) {
         tocLinksHighlight(id);
+        // 抽屉关闭后链接所在面板会 inert；把焦点交给目标标题，
+        // 读屏用户能直接落在刚跳到的章节（preventScroll 不打断锚点滚动）
+        const heading = document.getElementById(id);
+        if (heading) {
+          if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+          requestAnimationFrame(() => heading.focus({ preventScroll: true }));
+        }
       }
       closeToc();
     }
@@ -382,7 +387,7 @@ const related = published
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       const panel = document.getElementById("toc-panel");
-      if (panel?.classList.contains("toc-open")) closeToc();
+      if (panel?.classList.contains("toc-open")) closeToc(true);
     }
   });
 
@@ -462,6 +467,14 @@ const related = published
 </script>
 
 <style>
+  /* 列表行 → 文章页标题：目标页固定同名，源标题由 BaseLayout 在点击时挂上 */
+  .article-title {
+    view-transition-name: post-title;
+  }
+  .article-title.vt-off {
+    view-transition-name: none;
+  }
+
   /* Mobile: TOC becomes a slide-in drawer from the right */
   @media (max-width: 1023px) {
     #toc-panel {

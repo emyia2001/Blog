@@ -114,7 +114,7 @@ export default class SnarkBlogCmsPlugin extends Plugin {
    * moment-YYYY-MM-DD-HHmm.md，日期与类型（event）先填好、正文留空；
    * 打开笔记、光标落在正文，并调出发布面板。
    */
-  private async createMoment(): Promise<void> {
+  async createMoment(): Promise<void> {
     if (!this.configured()) return;
     const s = this.settings;
     const date = todayISO();

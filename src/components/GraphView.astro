@@ -570,7 +570,12 @@ const linkCount = links.length;
     animation: graph-in 0.5s var(--ease-ed) backwards;
   }
 
-  /* 抽屉已开时换节点：内文 160ms 淡入，避免整块文字瞬换 */
+  /* 抽屉已开时换节点：旧内文先退、新内文再入，避免整块文字瞬换 */
+  :global(.graph-detail-inner.is-leaving) {
+    opacity: 0;
+    transform: translateY(-2px);
+    transition: opacity 120ms ease-out, transform 120ms ease-out;
+  }
   :global(.graph-detail-inner.is-swapping) {
     animation: graph-detail-swap 160ms ease-out both;
   }
@@ -948,7 +953,9 @@ const linkCount = links.length;
     g.dataset.contentIndex = String(n.contentIndex);
     g.dataset.url = n.url;
     g.setAttribute("role", "button");
-    g.setAttribute("tabindex", "0");
+    // 归档缩略条里的节点不参与 Tab（整条由外层覆盖按钮展开）；
+    // 展开后再由 setExpanded 放回 0。bare 迷你图是导航组件，保持可聚焦。
+    g.setAttribute("tabindex", isBare ? "0" : "-1");
     g.setAttribute(
       "aria-label",
       n.title ? `${kindLabel(n.kind)}：${n.title}` : `${kindLabel(n.kind)}节点（无标题）`
@@ -1786,6 +1793,9 @@ const linkCount = links.length;
   function setExpanded(on: boolean) {
     if (!layoutEl || expanding) return;
     expanding = true;
+    if (!isBare) {
+      nodeEls.forEach((g) => g.setAttribute("tabindex", on ? "0" : "-1"));
+    }
     const reduced = prefersReducedMotion;
     if (on) {
       if (layoutEl.parentElement === document.body) {
@@ -1811,7 +1821,8 @@ const linkCount = links.length;
       document.body.appendChild(layoutEl);
       layoutEl.classList.add("is-expanded");
       finishExpandToggle(on);
-      scheduleGraphResize();
+      // 不在飞行中 fitViewBox：否则节点会在缩略内容还没落位时被重新播种，
+      // 用户看到的是「缩略图飞一半突然变成全屏布局」。落位后再 settle。
       const last = layoutEl.getBoundingClientRect();
       const dx = first.left - last.left;
       const dy = first.top - last.top;
@@ -1826,6 +1837,7 @@ const linkCount = links.length;
       window.setTimeout(() => {
         layoutEl.style.transition = "";
         layoutEl.style.transformOrigin = "";
+        scheduleGraphResize();
         expanding = false;
       }, 340);
     } else {
@@ -1862,7 +1874,6 @@ const linkCount = links.length;
       }
       layoutOrigin = null;
       layoutEl.classList.remove("is-expanded");
-      scheduleGraphResize();
       const last = layoutEl.getBoundingClientRect(); // 内联矩形
       const dx = first.left - last.left;
       const dy = first.top - last.top;
@@ -1881,6 +1892,7 @@ const linkCount = links.length;
         // aria / 图标 / body overflow 到飞回落地才还原，
         // overflow 保持 hidden 直到还原结束
         finishExpandToggle(on);
+        scheduleGraphResize();
         expanding = false;
       }, 280);
     }
@@ -1965,11 +1977,16 @@ const linkCount = links.length;
     closePanel();
   }
 
+  let detailSeq = 0;
   function closePanel() {
     if (!panel) return;
+    detailSeq++;
     panel.classList.remove("is-open");
     panel.setAttribute("aria-hidden", "true");
-    panel.innerHTML = "";
+    // 退场 380ms 内保留内容：先清空会看到一块空抽屉滑出去
+    window.setTimeout(() => {
+      if (!panel.classList.contains("is-open")) panel.innerHTML = "";
+    }, 400);
   }
 
   function buildPreview(n: GraphNode) {
@@ -2063,14 +2080,24 @@ const linkCount = links.length;
 
   function showDetail(n: GraphNode) {
     if (!panel) return;
-    // 抽屉已经开着：内文 160ms 淡入，别让整块文字瞬换（首次打开用抽屉自身的滑入）
+    const seq = ++detailSeq;
+    // 抽屉已经开着：旧内容先 120ms 退场，再换新内容 160ms 入场（不瞬切空白）
     const wasOpen = panel.classList.contains("is-open");
-    panel.innerHTML = "";
     const inner = buildPreview(n);
-    if (wasOpen) inner.classList.add("is-swapping");
-    panel.appendChild(inner);
-    panel.classList.add("is-open");
-    panel.setAttribute("aria-hidden", "false");
+    const commit = () => {
+      if (seq !== detailSeq) return;
+      panel.replaceChildren(inner);
+      if (wasOpen) inner.classList.add("is-swapping");
+      panel.classList.add("is-open");
+      panel.setAttribute("aria-hidden", "false");
+    };
+    const old = panel.firstElementChild as HTMLElement | null;
+    if (wasOpen && old) {
+      old.classList.add("is-leaving");
+      window.setTimeout(commit, 120);
+    } else {
+      commit();
+    }
   }
 
   function selectNode(id: string) {
@@ -2155,7 +2182,10 @@ const linkCount = links.length;
       if (e.key !== "Escape") return;
       if (layoutEl?.classList.contains("is-expanded")) {
         setExpanded(false);
-        (expandBtn as HTMLElement | null)?.focus();
+        // 归档页收起后内部控件已被缩略条覆盖，焦点应回到外层覆盖按钮
+        const returnFocus =
+          document.querySelector<HTMLElement>(".graph-thumb-open") ?? expandBtn;
+        returnFocus?.focus();
         return;
       }
       const id = activeId;

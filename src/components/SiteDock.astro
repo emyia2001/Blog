@@ -1,0 +1,276 @@
+---
+/**
+ * 左侧 macOS 风格 dock：关于 / 动态 / 拾集 / 游戏库。
+ * - 关于页用 mode="views"：前三项是 data-dock-view 按钮，原地切视图；
+ * - 游戏库页用 mode="links"：前三项是回关于页对应视图的链接，游戏项高亮。
+ * 指示片位置由 data-active 决定；邻近放大脚本只绑定一次，跨 VT 换页复用。
+ */
+interface Props {
+  active: "about" | "feed" | "collection" | "games";
+  mode?: "views" | "links";
+}
+
+const { active, mode = "links" } = Astro.props;
+
+const views = [
+  {
+    id: "about",
+    label: "关于",
+    href: "/about/",
+    icon:
+      '<circle cx="12" cy="8" r="3.5"></circle>' +
+      '<path d="M5 19.5c1.3-3.3 3.9-5 7-5s5.7 1.7 7 5"></path>',
+  },
+  {
+    id: "feed",
+    label: "动态",
+    href: "/about/#feed",
+    icon:
+      '<path d="M3 9c2.5-3.5 6-3.5 9 0s6.5 3.5 9 0"></path>' +
+      '<path d="M3 15c2.5-3.5 6-3.5 9 0s6.5 3.5 9 0"></path>',
+  },
+  {
+    id: "collection",
+    label: "拾集",
+    href: "/about/#collection",
+    icon:
+      '<path d="M4 19h16"></path>' +
+      '<path d="M7 19V6.5h4V19"></path>' +
+      '<path d="M14 19V10h3.5v9"></path>',
+  },
+] as const;
+
+const gameIcon =
+  '<path d="M7 9h10a4 4 0 0 1 3.9 4.9l-.6 3.1a2.8 2.8 0 0 1-4.9 1.2L13.7 16h-3.4l-1.7 2.2a2.8 2.8 0 0 1-4.9-1.2l-.6-3.1A4 4 0 0 1 7 9Z"></path>' +
+  '<path d="M8 12v2M7 13h2"></path>' +
+  '<path d="M15.5 12h.01M17 13.5h.01"></path>';
+---
+
+<aside class="site-dock" data-active={active} aria-label="页面视图与游戏库">
+  <span class="site-dock__indicator" aria-hidden="true"></span>
+
+  {views.map((view) =>
+    mode === "views" ? (
+      <button
+        type="button"
+        class:list={["site-dock__item", active === view.id && "is-active"]}
+        data-dock-view={view.id}
+        aria-pressed={active === view.id ? "true" : "false"}
+        aria-label={`${view.label}视图`}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <g set:html={view.icon}></g>
+        </svg>
+        <span class="site-dock__label" aria-hidden="true">{view.label}</span>
+      </button>
+    ) : (
+      <a
+        class:list={["site-dock__item", active === view.id && "is-active"]}
+        href={view.href}
+        aria-current={active === view.id ? "page" : undefined}
+        aria-label={view.label}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <g set:html={view.icon}></g>
+        </svg>
+        <span class="site-dock__label" aria-hidden="true">{view.label}</span>
+      </a>
+    )
+  )}
+
+  <span class="site-dock__sep" aria-hidden="true"></span>
+
+  <a
+    class:list={["site-dock__item", active === "games" && "is-active"]}
+    href="/games/"
+    aria-current={active === "games" ? "page" : undefined}
+    aria-label="游戏库"
+  >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <g set:html={gameIcon}></g>
+    </svg>
+    <span class="site-dock__label" aria-hidden="true">游戏库</span>
+  </a>
+</aside>
+
+<script>
+  const dockWindow = window as Window & { __siteDockBound?: boolean };
+  if (!dockWindow.__siteDockBound) {
+    dockWindow.__siteDockBound = true;
+    const MAX = 0.3;
+    const RANGE = 90;
+    let raf = 0;
+    let px = -9999;
+    let py = -9999;
+    const frame = () => {
+      raf = 0;
+      // 每帧重查：VT 换页会替换 DOM；每个 dock 项按自身距离独立放大
+      document.querySelectorAll<HTMLElement>(".site-dock__item").forEach((item) => {
+        const r = item.getBoundingClientRect();
+        const d = Math.hypot(px - (r.left + r.width / 2), py - (r.top + r.height / 2));
+        const t = Math.max(0, 1 - d / RANGE);
+        item.style.setProperty("--dock-scale", (1 + MAX * t * t).toFixed(3));
+      });
+    };
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        px = e.clientX;
+        py = e.clientY;
+        if (!raf) raf = requestAnimationFrame(frame);
+      },
+      { passive: true }
+    );
+  }
+</script>
+
+<style>
+  .site-dock {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .site-dock {
+      /* macOS 位置：贴在视口最左侧、垂直居中，浮在页面留白上 */
+      position: fixed;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 8px;
+      border: 1px solid rgba(28, 28, 28, 0.08);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.55);
+      -webkit-backdrop-filter: blur(14px) saturate(1.6);
+      backdrop-filter: blur(14px) saturate(1.6);
+      box-shadow:
+        0 1px 2px rgba(28, 28, 28, 0.05),
+        0 16px 40px -24px rgba(28, 28, 28, 0.35);
+    }
+  }
+  /* 选中指示：共享一块会滑动的底片。垂直 dock：40px 项 + 6px gap → 每档 46px；
+     游戏库在分隔线之后，比常规项多 11px（gap 6 + 分隔线外高 5）。 */
+  .site-dock__indicator {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(28, 28, 28, 0.07);
+    transform: translateY(0);
+    transition: transform 400ms var(--ease-ed);
+    pointer-events: none;
+  }
+  .site-dock[data-active="feed"] .site-dock__indicator {
+    transform: translateY(46px);
+  }
+  .site-dock[data-active="collection"] .site-dock__indicator {
+    transform: translateY(92px);
+  }
+  .site-dock[data-active="games"] .site-dock__indicator {
+    transform: translateY(149px);
+  }
+  .site-dock__item {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--color-ed-muted);
+    cursor: pointer;
+    text-decoration: none;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
+  }
+  /* 三个视图与游戏库入口之间的细分隔：前者切换、后者跳页 */
+  .site-dock__sep {
+    width: 22px;
+    height: 1px;
+    margin: 2px 0;
+    background: rgba(28, 28, 28, 0.1);
+  }
+  .site-dock__item:hover,
+  .site-dock__item:focus-visible {
+    background: rgba(28, 28, 28, 0.05);
+    color: var(--color-ed-fg);
+  }
+  .site-dock__item:focus-visible {
+    outline: 2px solid var(--color-ed-accent);
+    outline-offset: 2px;
+  }
+  .site-dock__item svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    transform: scale(var(--dock-scale, 1));
+    will-change: transform;
+  }
+  /* 悬停提示条（macOS tooltip 式，出现在面板右侧） */
+  .site-dock__label {
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translate(-4px, -50%);
+    padding: 4px 10px;
+    border-radius: 7px;
+    background: rgba(28, 28, 28, 0.9);
+    color: var(--color-ed-bg);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 160ms ease,
+      transform 220ms var(--ease-ed);
+    z-index: 6;
+  }
+  .site-dock__item:hover .site-dock__label,
+  .site-dock__item:focus-visible .site-dock__label {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+  .site-dock__item.is-active {
+    color: var(--color-ed-accent);
+  }
+  /* 点击弹跳（macOS 图标弹跳；用 translate 属性与放大 scale 互不覆盖） */
+  .site-dock__item.is-bounce svg {
+    animation: dock-bounce 520ms var(--ease-ed);
+  }
+  @keyframes dock-bounce {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    35% {
+      translate: 0 -6px;
+    }
+    65% {
+      translate: 0 0;
+    }
+    82% {
+      translate: 0 -2px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-dock__item,
+    .site-dock__label,
+    .site-dock__indicator {
+      transition: none;
+    }
+    .site-dock__item.is-bounce svg {
+      animation: none;
+    }
+  }
+</style>

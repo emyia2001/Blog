@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import DotMatrix from "../components/DotMatrix.astro";
 import GraphView from "../components/GraphView.astro";
 import { buildGraphData } from "../utils/graphData";
 import { postPath } from "../utils/urls";
@@ -140,7 +141,9 @@ const mixedKinds = new Set(entries.map((e) => e.kind)).size > 1;
             style={`--reveal-delay: ${Math.min(i, 5) * 60}ms`}
           >
             <h3 class="year-label">
-              <span class="year-label__num">{year}</span>
+              <span class="year-label__dots">
+                <DotMatrix text={String(year)} cell={3.5} gap={1} />
+              </span>
               <span class="year-label__count">
                 {byYear.get(year)!.length} 条
               </span>

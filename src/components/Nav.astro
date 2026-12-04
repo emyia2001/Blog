@@ -145,9 +145,10 @@ const isActivePath = (href: string) => {
     transition-duration: 180ms;
   }
 
-  /* 抽屉位移：替换 Tailwind 的 duration-300 默认缓动 */
+  /* 抽屉位移：Tailwind v4 的 translate-x-full 走 translate 属性（不是 transform），
+     过渡必须写 translate，否则抽屉是瞬移。 */
   #nav-drawer {
-    transition: transform 260ms var(--ease-ed);
+    transition: translate 260ms var(--ease-ed);
   }
 
   /* 打开时抽屉内链接只做透明度交错（不做位移：链接已用 transform 做 hover 位移） */
@@ -351,6 +352,8 @@ const isActivePath = (href: string) => {
       if (!drawer.classList.contains("translate-x-full")) return;
       drawer.setAttribute("inert", "");
       drawer.setAttribute("aria-hidden", "true");
+      // 滑出结束再解冻页面滚动，收口途中不会在抽屉仍可见时滚动背景
+      document.body.style.overflow = "";
     };
     if (reduceMotion.matches) {
       finish();
@@ -359,7 +362,7 @@ const isActivePath = (href: string) => {
     drawer.addEventListener(
       "transitionend",
       (e) => {
-        if (e.propertyName !== "transform") return;
+        if (e.propertyName !== "translate") return;
         finish();
       },
       { once: true }
@@ -396,8 +399,8 @@ const isActivePath = (href: string) => {
     drawer?.classList.remove("is-open");
     backdrop?.classList.remove("is-open");
     toggle?.setAttribute("aria-expanded", "false");
-    document.body.style.overflow = "";
     if (restoreFocus && wasOpen) toggle?.focus();
+    // body overflow 由 settleClosed 在滑出结束后恢复（见 finish）
     settleClosed(drawer);
   }
 

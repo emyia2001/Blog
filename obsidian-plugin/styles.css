@@ -36,6 +36,12 @@
   flex: 1;
 }
 
+/* 发布面板顶部「新建动态」：一键建当月笔记并开始写 */
+.snark-cms-new-moment {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
 .snark-cms-status {
   font-size: var(--font-ui-small);
   color: var(--text-muted);

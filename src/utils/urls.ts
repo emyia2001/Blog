@@ -24,6 +24,7 @@ export const ROUTES = {
   archive: "/archive/",
   about: "/about/",
   friends: "/friends/",
+  games: "/games/",
   rss: "/rss.xml",
 } as const;
 

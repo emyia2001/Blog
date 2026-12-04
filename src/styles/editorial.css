@@ -34,6 +34,9 @@
    scrollTo(..., {behavior:"instant"})，不会被这里影响。 */
 html {
   scroll-behavior: smooth;
+  /* 弹层/全屏锁滚动时保留滚动条槽位，避免抽掉滚动条造成宽度跳变
+     （图谱 FLIP 首末帧、dialog/灯箱/搜索的 1px 位移共同前置） */
+  scrollbar-gutter: stable;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -48,6 +51,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   font-optical-sizing: auto;
+}
+
+/* 换页后脚本把焦点交给 main（读屏/键盘落点），程序化焦点不画默认 outline */
+#main-content:focus {
+  outline: none;
 }
 
 ::selection {
@@ -207,17 +215,14 @@ button.page-head__aside:focus-visible {
 /* 年份分节（归档页）：衬线斜体数字 + 条目数 */
 .year-label {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.75rem;
   margin-bottom: 0.5rem;
 }
-.year-label__num {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 1.5rem;
-  line-height: 1;
+.year-label__dots {
+  display: inline-flex;
+  align-items: center;
   color: var(--color-ed-muted);
-  font-variant-numeric: tabular-nums;
 }
 .year-label__count {
   font-size: 0.6875rem;
@@ -397,7 +402,7 @@ button.page-head__aside:focus-visible {
   text-align: center;
 }
 
-/* 换页过渡：磨砂对焦（见 .ed-veil / html.nav-frost）——swap 在磨砂之下进行，
+/* 换页过渡：磨砂对焦（见 .ed-veil.is-frosted）——swap 在磨砂之下进行，
    VT 快照零动画（不播默认交叉淡化），呈现交给磨砂层的对焦过渡。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -411,6 +416,30 @@ button.page-head__aside:focus-visible {
 ::view-transition-new(site-nav) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* 页面共享标题（列表/入口卡 → 详情页 H1）：容器 420ms 变形，
+   旧标题前 160ms 退场，新标题 140ms 后 240ms 入场——不交叉淡化重影。 */
+::view-transition-group(post-title),
+::view-transition-group(chronicle-title) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-ed);
+}
+::view-transition-old(post-title),
+::view-transition-old(chronicle-title) {
+  animation: vt-shared-out 160ms ease-out both;
+  mix-blend-mode: normal;
+}
+::view-transition-new(post-title),
+::view-transition-new(chronicle-title) {
+  animation: vt-shared-in 240ms var(--ease-ed) 140ms both;
+  mix-blend-mode: normal;
+}
+@keyframes vt-shared-out {
+  to { opacity: 0; }
+}
+@keyframes vt-shared-in {
+  from { opacity: 0; }
 }
 
 /* Article prose styles */
@@ -765,7 +794,7 @@ html.nav-hidden .ed-progress {
   opacity: 0;
 }
 
-/* --- 全局换页磨砂层：点击当帧整页失焦（120ms ease-out 快起），
+/* --- 全局换页磨砂层：点击当帧整页失焦（100ms ease-out 快起），
    swap 后 260ms 对焦呈现新页。磨砂量随透明度渐增，非色块遮盖。
    非对称：失焦快（反馈即时）、对焦从容（呈现清晰） --- */
 .ed-veil {
@@ -778,12 +807,12 @@ html.nav-hidden .ed-progress {
   background: color-mix(in srgb, var(--color-ed-bg) 45%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  /* 对焦：移除 nav-frost 后走这段（260ms 从容变清晰） */
+  /* 对焦：移除 .is-frosted 后走这段（260ms 从容变清晰） */
   transition:
     opacity 260ms var(--ease-ed),
     visibility 0s linear 260ms;
 }
-html.nav-frost .ed-veil {
+.ed-veil.is-frosted {
   visibility: visible;
   opacity: 1;
   /* 失焦：100ms 快起，点击当帧即有变化 */
@@ -871,7 +900,8 @@ html.nav-loading .ed-loading__bar {
   opacity: 1;
   transform: none;
   will-change: auto;
-  transition-delay: 0ms;
+  /* 不要在这里把 transition-delay 归零：过渡读取 after-change style 的 delay，
+     归零会让各页声明的 40–60ms 错峰全部失效。 */
 }
 
 /* --- 大标题：整行从遮罩下沿升起（杂志式揭示） --- */
@@ -1032,6 +1062,35 @@ html.nav-fast .js .mask-reveal > * {
   }
   .js .toc-item:not(.is-collapsed) > .toc-list {
     animation: none;
+  }
+  /* 目录箭头只留颜色反馈，旋转过渡归零 */
+  .toc-caret,
+  .toc-caret svg {
+    transition: none;
+  }
+  /* 换页磨砂：reduce 下保留 150ms 对焦淡变，不保留 260ms 长尾 */
+  .ed-veil {
+    transition:
+      opacity 150ms linear,
+      visibility 0s linear 150ms;
+  }
+  .ed-veil.is-frosted {
+    transition:
+      opacity 150ms linear,
+      visibility 0s;
+  }
+  /* 共享标题：不做容器变形，只留 150ms 交叉淡 */
+  ::view-transition-group(post-title),
+  ::view-transition-group(chronicle-title) {
+    animation: none;
+  }
+  ::view-transition-old(post-title),
+  ::view-transition-old(chronicle-title) {
+    animation: vt-shared-out 150ms linear both;
+  }
+  ::view-transition-new(post-title),
+  ::view-transition-new(chronicle-title) {
+    animation: vt-shared-in 150ms linear both;
   }
 
   /* 微交互动效也要尊重 reduced-motion */
