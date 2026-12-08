@@ -34,6 +34,10 @@
    scrollTo(..., {behavior:"instant"})，不会被这里影响。 */
 html {
   scroll-behavior: smooth;
+  /* 粘性导航高 72–80px：所有滚动到视口顶的元素（锚点、:target、
+     浏览器 focus() 自动滚动）都要让出这一段，否则标题/按钮会被导航盖住。
+     用 scroll-padding-top 统一兜底，个别元素不必再各自写 scroll-margin-top。 */
+  scroll-padding-top: 5.5rem;
   /* 弹层/全屏锁滚动时保留滚动条槽位，避免抽掉滚动条造成宽度跳变
      （图谱 FLIP 首末帧、dialog/灯箱/搜索的 1px 位移共同前置） */
   scrollbar-gutter: stable;
@@ -450,7 +454,6 @@ button.page-head__aside:focus-visible {
 
 /* 标题层级：期刊风——大标题居中衬线、上下留白 + 底部短线，正文标题保留左对齐竖线 */
 .prose h1 {
-  scroll-margin-top: 5rem;
   font-size: 2.4rem;
   line-height: 1.25;
   font-weight: 700;
@@ -462,7 +465,6 @@ button.page-head__aside:focus-visible {
 }
 
 .prose h2 {
-  scroll-margin-top: 5rem;
   font-size: 1.75rem;
   line-height: 1.3;
   font-weight: 700;
@@ -470,7 +472,6 @@ button.page-head__aside:focus-visible {
 }
 
 .prose h3 {
-  scroll-margin-top: 5rem;
   font-size: 1.15rem;
   line-height: 1.5;
   font-weight: 700;
@@ -479,7 +480,6 @@ button.page-head__aside:focus-visible {
 }
 
 .prose h4 {
-  scroll-margin-top: 5rem;
   font-size: 0.98rem;
   line-height: 1.6;
   font-weight: 700;
@@ -1294,7 +1294,9 @@ a:hover .home-masthead__title {
 .home-sec-more::before {
   content: '';
   position: absolute;
-  inset: -0.3rem -0.25rem;
+  /* 只向上下补命中区：左右各外扩 4px 会在 320px 视口把点击框顶出页面（横向溢出）
+     页面右缘本来就有留白，左右不扩也不影响点按 */
+  inset: -0.3rem 0;
 }
 .home-sec-more:hover {
   color: var(--color-ed-accent);
@@ -1521,7 +1523,9 @@ a:hover .home-masthead__title {
 /* --- 响应式：窄屏收拢为单列 --- */
 @media (max-width: 1000px) {
   .home-layout {
-    grid-template-columns: 1fr;
+    /* minmax(0, 1fr)：1fr 的隐式下限是 min-content，会被热力图 SVG
+       （viewBox 宽约 320）撑破单列，窄屏出现横向溢出 */
+    grid-template-columns: minmax(0, 1fr);
     gap: 2.25rem;
   }
   .home-side {

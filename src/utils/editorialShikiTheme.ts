@@ -11,7 +11,8 @@ export const editorialLight = {
     { settings: { foreground: "#1C1C1C", background: "#F2EFEA" } },
     {
       scope: ["comment", "punctuation.definition.comment", "string.comment"],
-      settings: { foreground: "#9C968C", fontStyle: "italic" },
+      // 原 #9C968C 在纸底 #F2EFEA 上仅 2.56:1（WCAG 需 4.5:1），压深到 4.87:1
+      settings: { foreground: "#6E675D", fontStyle: "italic" },
     },
     {
       scope: ["string", "string.quoted", "string.regexp", "string.template"],
@@ -19,7 +20,8 @@ export const editorialLight = {
     },
     {
       scope: ["constant.numeric", "constant.language", "constant.character"],
-      settings: { foreground: "#B5654A" },
+      // 原 #B5654A 仅 3.72:1，压深到 5.47:1
+      settings: { foreground: "#9C472B" },
     },
     {
       scope: [

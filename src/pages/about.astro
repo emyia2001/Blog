@@ -958,7 +958,7 @@ const FILTERS = [
   /* ===== 视图区块容器（标题由 page-head 承担，随视图切换） ===== */
   .about-feed-sec {
     margin-top: 0;
-    scroll-margin-top: 84px;
+    /* 让位给粘性导航的偏移已由 html 的 scroll-padding-top 统一承担 */
   }
 
   /* 右栏区块小标题 */
@@ -999,7 +999,7 @@ const FILTERS = [
   .timeline-point {
     position: relative;
     display: flex;
-    scroll-margin-top: 6rem;
+    /* 让位给粘性导航的偏移已由 html 的 scroll-padding-top 统一承担 */
     padding: 0.625rem 0 0.625rem 1.5rem; /* 左 padding 让位给线/点 */
     cursor: pointer;
     border-radius: 4px;
@@ -1466,7 +1466,7 @@ const FILTERS = [
   .tl-entry {
     position: relative;
     padding: 2.25rem 0 2.5rem;
-    scroll-margin-top: 6rem;
+    /* 让位给粘性导航的偏移已由 html 的 scroll-padding-top 统一承担 */
   }
   /* 条目分隔线：虚线（呼应锁盒/流水语义），rule 色阶比发丝线明显一档 */
   .tl-entry + .tl-entry {
