@@ -18,6 +18,7 @@ import {
   kindFromVaultPath,
   momentAnchor,
   momentWebPath,
+  slugFromTitle,
   splitLeadingH1,
   successNotice,
   todayISO,
@@ -232,6 +233,46 @@ export class PublishView extends ItemView {
       (v) => (this.form!.slug = v),
     );
     this.slugInput = slugField.querySelector("input") as HTMLInputElement;
+    const slugActions = slugField.createDiv({ cls: "snark-cms-slug-actions" });
+    const slugGenBtn = slugActions.createEl("button", { text: "由标题生成" });
+    const slugCheckBtn = slugActions.createEl("button", { text: "检查占用" });
+    const slugStatus = slugActions.createSpan({ cls: "snark-cms-slug-status" });
+    slugGenBtn.addEventListener("click", () => {
+      const slug = slugFromTitle(this.form!.title);
+      if (!slug) {
+        new Notice("标题里没有可转成英文 slug 的字符，请手动填写");
+        return;
+      }
+      this.form!.slug = slug;
+      this.slugInput.value = slug;
+      slugStatus.setText("");
+    });
+    slugCheckBtn.addEventListener("click", () => {
+      const slug = this.form!.slug.trim();
+      if (!slug) {
+        slugStatus.setText("先填 slug");
+        return;
+      }
+      if (!SLUG_RE.test(slug)) {
+        slugStatus.setText("只能用小写英文、数字和连字符");
+        return;
+      }
+      const file = this.targetFile;
+      if (!file) return;
+      const currentPath = readNoteProps(this.app.metadataCache.getFileCache(file)?.frontmatter).blogPath;
+      const path = `${this.plugin.settings.postsDir}/${slug}.mdx`;
+      slugStatus.setText("检查中…");
+      void this.ctx()
+        .client.getSha(path)
+        .then((sha) => {
+          if (this.form?.slug.trim() !== slug) return;
+          if (!sha) slugStatus.setText("可用");
+          else if (currentPath === path) slugStatus.setText("当前笔记已发布在此路径");
+          else slugStatus.setText("已被其他文章占用");
+        })
+        .catch((e) => slugStatus.setText(`检查失败：${String((e as Error).message ?? e)}`));
+    });
+    this.slugInput.addEventListener("input", () => slugStatus.setText(""));
     this.postsFields.push(slugField);
 
     const excerptField = contentEl.createDiv({ cls: "snark-cms-field" });

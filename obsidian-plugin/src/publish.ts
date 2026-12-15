@@ -18,6 +18,7 @@ import {
   momentAnchor,
   sha256Hex,
   splitLeadingH1,
+  todayISO,
   errorNotice,
   successNotice,
 } from "./utils";
@@ -67,6 +68,40 @@ export type ConfirmFn = (msg: string) => Promise<boolean>;
 
 function displayTitle(form: PublishForm): string {
   return form.title.trim() || (form.kind === "moments" ? form.date : "未命名");
+}
+
+/** 从已发布笔记的 frontmatter 还原发布表单（同步冲突时用本地覆盖远端） */
+export function formFromNote(
+  ctx: PublishContext,
+  file: TFile,
+  kind: "posts" | "moments",
+): PublishForm {
+  const props = readNoteProps(ctx.app.metadataCache.getFileCache(file)?.frontmatter);
+  const blogBase = props.blogPath
+    ? props.blogPath.replace(/^.*\//, "").replace(/\.mdx?$/, "")
+    : "";
+  const fallbackSlug = blogBase || file.basename.replace(/\.md$/, "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  return {
+    kind,
+    title: props.title ?? (kind === "moments" ? "" : file.basename),
+    date: props.date ?? todayISO(),
+    excerpt: props.excerpt ?? "",
+    slug: props.slug ?? (kind === "posts" ? fallbackSlug : ""),
+    type: props.type ?? "event",
+    draft: props.draft ?? false,
+    tags: props.tags,
+    heroImage: props.heroImage ?? "",
+    featured: props.featured ?? false,
+    dropCap: props.dropCap !== false,
+    bgmSrc: props.bgmSrc ?? "",
+    bgmTitle: props.bgmTitle ?? "",
+    lockQuestion: props.lockQuestion ?? "",
+    lockAnswer: props.lockAnswer ?? "",
+    graphName: props.graphName ?? "",
+    graphAvatar: props.graphAvatar ?? "",
+    graphEnabled: props.graphEnabled !== false,
+    graphLinks: props.graphLinks,
+  };
 }
 
 /** 汇总 vault 里可被 [[…]] 引用的文章：别名/标题/slug → slug */

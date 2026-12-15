@@ -4,6 +4,7 @@ import { SyncEntry, SyncStatus, buildSyncList, clearMapping, pullIntoVault } fro
 import { errorNotice, successNotice } from "../utils";
 import { confirmAsync } from "./ConfirmModal";
 import { FriendsModal } from "./FriendsModal";
+import { SyncDiffModal } from "./SyncDiffModal";
 
 const STATUS_LABEL: Record<SyncStatus, string> = {
   "remote-only": "仅远端",
@@ -13,7 +14,11 @@ const STATUS_LABEL: Record<SyncStatus, string> = {
 };
 
 function needsPull(entry: SyncEntry): boolean {
-  return entry.status === "remote-only" || entry.status === "remote-changed";
+  return (
+    entry.status === "remote-only" ||
+    entry.status === "remote-changed" ||
+    (entry.status === "synced" && entry.local !== null && entry.hasLocalHash === false)
+  );
 }
 
 /** 远端内容同步：抓取 posts/moments 到 vault（含覆盖更新与映射清理），友链走编辑器 */
@@ -109,20 +114,22 @@ export class SyncModal extends Modal {
     }
 
     const actions = li.createDiv({ cls: "snark-cms-item-actions" });
-    const canPull =
-      needsPull(entry) ||
-      (entry.status === "synced" && entry.local !== null && entry.hasLocalHash === false);
-    if (canPull) {
+    if (needsPull(entry)) {
       this.iconBtn(
         actions,
         "download",
-        needsPull(entry)
-          ? entry.local
+        entry.status === "synced"
+          ? "以远端内容重建本地笔记并建立同步指纹"
+          : entry.local
             ? "下载并覆盖本地笔记"
-            : "下载为笔记"
-          : "以远端内容重建本地笔记并建立同步指纹",
+            : "下载为笔记",
         () => void this.pull(entry),
       );
+    }
+    if (entry.status === "remote-changed" && entry.local) {
+      this.iconBtn(actions, "git-compare", "对比本地与远端并选择保留哪边", () => {
+        new SyncDiffModal(this.app, this.ctx, entry, () => void this.refresh()).open();
+      });
     }
     if (entry.status === "remote-deleted") {
       this.iconBtn(actions, "unlink", "清除 blog-path 映射（保留笔记内容）", () =>
@@ -188,6 +195,8 @@ export class SyncModal extends Modal {
       try {
         entry.local = await pullIntoVault(this.ctx, entry);
         entry.status = "synced";
+        entry.localChanged = false;
+        entry.hasLocalHash = true;
       } catch (e) {
         errorNotice(String((e as Error).message ?? e));
       }

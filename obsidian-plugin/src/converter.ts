@@ -67,9 +67,91 @@ function outsideFenceChunks(body: string): Chunk[] {
   return chunks;
 }
 
+const CALLOUT_LABELS: Record<string, string> = {
+  note: "Note",
+  info: "Info",
+  tip: "Tip",
+  success: "Success",
+  question: "Question",
+  warning: "Warning",
+  caution: "Caution",
+  important: "Important",
+  example: "Example",
+  quote: "Quote",
+  failure: "Failure",
+  danger: "Danger",
+  bug: "Bug",
+  todo: "Todo",
+  summary: "Summary",
+  abstract: "Abstract",
+};
+
+/**
+ * Obsidian Callout（> [!note] 标题）→ 普通 Markdown 引用块：
+ *   > **Note：标题**
+ *   >
+ *   > 正文……
+ * 站点不支持 Obsidian Callout 专有语法，先转成标准引用，正文内容仍可走后续转换。
+ */
+function convertCallouts(body: string): { text: string; converted: number } {
+  const lines = body.split(/\r?\n/);
+  const out: string[] = [];
+  let fence: string | null = null;
+  let converted = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      if (!fence) {
+        fence = fenceMatch[1];
+      } else if (line.trim().startsWith(fence)) {
+        fence = null;
+      }
+      out.push(line);
+      continue;
+    }
+    if (fence) {
+      out.push(line);
+      continue;
+    }
+
+    const header = line.match(/^\s{0,3}>\s*\[!([A-Za-z0-9_-]+)\][+-]?(?:\s+(.*))?$/);
+    if (!header) {
+      out.push(line);
+      continue;
+    }
+
+    // 收集同一引用块里的后续行
+    const contentLines: string[] = [];
+    let j = i + 1;
+    while (j < lines.length && /^\s{0,3}>/.test(lines[j])) {
+      contentLines.push(lines[j].replace(/^\s{0,3}>[ \t]?/, ""));
+      j++;
+    }
+
+    const type = header[1].toLowerCase();
+    const label = CALLOUT_LABELS[type] ?? header[1];
+    const title = (header[2] ?? "").trim();
+    const heading = title && title.toLowerCase() !== label.toLowerCase() ? `${label}：${title}` : label;
+    out.push(`> **${heading}**`);
+    if (contentLines.length) {
+      out.push(">");
+      for (const content of contentLines) out.push(content ? `> ${content}` : ">");
+    }
+    converted++;
+    i = j - 1;
+  }
+
+  return { text: out.join("\n"), converted };
+}
+
 export function convertBody(body: string, linkMap: LinkMap): ConvertResult {
   const warnings: string[] = [];
   const errors: string[] = [];
+
+  const callouts = convertCallouts(body);
+  if (callouts.converted) body = callouts.text;
 
   type Edit = { from: number; to: number; replacement: string };
   const edits: Edit[] = [];
@@ -149,6 +231,24 @@ export function convertBody(body: string, linkMap: LinkMap): ConvertResult {
       if (/^(https?:)?\/\//.test(src) || src.startsWith("/")) continue;
       const line = chunk.startLine + chunk.text.slice(0, m.index).split("\n").length;
       warnings.push(`第 ${line} 行：图片 ${src} 不是外链，仓库不会上传它——请先传图床再改用 https 外链`);
+    }
+  }
+
+  // 3.5 Obsidian 高亮 ==文字== → <mark>文字</mark>
+  for (const chunk of chunks) {
+    const lines = chunk.text.split("\n");
+    let lineOffset = 0;
+    for (const line of lines) {
+      const re = /==([^=\n]+)==/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(line))) {
+        const from = chunk.startOffset + lineOffset + m.index;
+        const to = from + m[0].length;
+        if (isProtected(from)) continue;
+        if (edits.some((e) => e.from < to && e.to > from)) continue;
+        edits.push({ from, to, replacement: `<mark>${m[1]}</mark>` });
+      }
+      lineOffset += line.length + 1;
     }
   }
 

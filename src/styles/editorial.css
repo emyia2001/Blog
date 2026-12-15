@@ -724,6 +724,16 @@ button.page-head__aside:focus-visible {
   color: var(--color-ed-accent);
 }
 
+/* Obsidian ==高亮== 由插件转换成 <mark> */
+.prose mark {
+  padding: 0.05em 0.15em;
+  border-radius: 0.15em;
+  background: rgba(166, 58, 43, 0.14);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .prose img {
   max-width: 100%;
   height: auto;

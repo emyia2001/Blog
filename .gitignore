@@ -1,4 +1,5 @@
-dist/
+# Astro 根目录构建产物；obsidian-plugin/dist 需要入库（插件自更新从仓库读取）
+/dist/
 .astro/
 node_modules/
 .omo/

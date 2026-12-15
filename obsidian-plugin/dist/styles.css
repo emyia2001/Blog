@@ -1,0 +1,482 @@
+/* Snark Blog CMS —— 模态框样式（最小化，跟随 Obsidian 主题变量） */
+
+.snark-cms-modal {
+  max-width: 640px;
+}
+
+.snark-cms-field {
+  margin-bottom: 12px;
+}
+
+.snark-cms-field > label {
+  display: block;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.snark-cms-field input[type="text"],
+.snark-cms-field input[type="date"],
+.snark-cms-field textarea,
+.snark-cms-field select {
+  width: 100%;
+}
+
+.snark-cms-field textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.snark-cms-segment {
+  display: flex;
+  gap: 0;
+}
+
+.snark-cms-segment button {
+  flex: 1;
+}
+
+/* 发布面板顶部「新建动态」：一键建当月笔记并开始写 */
+.snark-cms-new-moment {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.snark-cms-status {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  min-height: 1.2em;
+}
+
+/* 发布成功后的结果链接行：状态行下方左对齐 */
+.snark-cms-links {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+
+.snark-cms-status.is-error {
+  color: var(--text-error);
+}
+
+/* 管理列表 */
+.snark-cms-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.snark-cms-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.snark-cms-list li:last-child {
+  border-bottom: none;
+}
+
+.snark-cms-list .snark-cms-item-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.snark-cms-list .snark-cms-item-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snark-cms-list .snark-cms-item-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snark-cms-badge {
+  font-size: var(--font-ui-smaller);
+  padding: 1px 6px;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.snark-cms-badge.is-draft {
+  color: var(--text-warning);
+}
+
+.snark-cms-list .snark-cms-item-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 全部属性折叠区 */
+.snark-cms-more {
+  margin-bottom: 12px;
+}
+
+.snark-cms-more summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin-bottom: 8px;
+  user-select: none;
+}
+
+.snark-cms-toggles {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.snark-cms-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-ui-small);
+}
+
+/* 右侧栏发布面板 */
+.snark-blog-panel {
+  padding: 10px 14px;
+}
+
+.snark-cms-target {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 动态模式：仿站点时间线的只读卡片 */
+.snark-cms-moment-card {
+  margin: 2px 0 14px;
+  padding: 10px 12px 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.snark-cms-moment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.snark-cms-moment-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-accent);
+}
+
+.snark-cms-moment-date {
+  flex: 0 0 auto;
+}
+
+.snark-cms-moment-tags {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+}
+
+.snark-cms-moment-title {
+  margin-top: 6px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.snark-cms-moment-body {
+  margin-top: 6px;
+  font-family: var(--font-text);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+  color: var(--text-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.snark-cms-moment-meta {
+  margin-top: 8px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+.snark-cms-moment-meta.is-long {
+  color: var(--text-accent);
+}
+
+.snark-cms-moment-meta.is-warn {
+  color: var(--text-error);
+}
+
+/* 分组标题（同步面板：文章 / 动态） */
+.snark-cms-section-title {
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 10px 0 2px;
+}
+
+/* 友链编辑 */
+.snark-friends-modal {
+  max-width: 760px;
+}
+
+.snark-friends-modal .snark-cms-scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.snark-friend-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  position: relative;
+}
+
+.snark-friend-row input[type="text"] {
+  width: 100%;
+}
+
+.snark-friend-check input[type="checkbox"] {
+  width: auto;
+}
+
+.snark-friend-row .snark-friend-row-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.snark-friend-row .snark-friend-row-index {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.snark-friend-row .snark-friend-row-remove {
+  margin-left: auto;
+}
+
+.snark-friend-row .snark-friend-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.snark-cms-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 图床管理弹窗：清理按钮（SVG 图标 + 文字对齐） */
+.snark-cms-cleanup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.snark-cms-cleanup-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 工具行：按钮靠右，多个按钮之间留间隔 */
+.snark-cms-tools-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 发布面板 slug 辅助 */
+.snark-cms-slug-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.snark-cms-slug-status {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+/* 拾集管理 */
+.snark-collection-modal {
+  max-width: 820px;
+}
+.snark-collection-modal .snark-cms-scroll {
+  max-height: 58vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.snark-collection-tools {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.snark-collection-tools select {
+  flex: 1;
+}
+.snark-collection-hint {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  margin-bottom: 10px;
+}
+.snark-collection-row {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 10px 0;
+}
+.snark-collection-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.snark-collection-row-index {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.snark-collection-row-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.snark-collection-row-actions {
+  display: flex;
+  gap: 4px;
+}
+.snark-collection-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+.snark-collection-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.snark-collection-field > label {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.snark-collection-field input,
+.snark-collection-field textarea {
+  width: 100%;
+}
+.snark-collection-field textarea {
+  min-height: 54px;
+  resize: vertical;
+}
+.snark-collection-field--wide {
+  grid-column: 1 / -1;
+}
+.snark-collection-details {
+  margin-top: 8px;
+}
+.snark-collection-details > summary {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.snark-collection-details .snark-collection-grid {
+  margin-top: 8px;
+}
+
+/* 同步冲突对比 */
+.snark-sync-diff-modal {
+  max-width: 1100px;
+}
+.snark-sync-diff-meta {
+  margin-bottom: 10px;
+  font-size: var(--font-ui-small);
+}
+.snark-sync-diff-meta-row {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 0;
+}
+.snark-sync-diff-meta-row.is-different {
+  font-weight: 600;
+}
+.snark-sync-diff-meta-label {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+.snark-sync-diff-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-height: 55vh;
+  overflow: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: 8px;
+}
+.snark-sync-diff-col {
+  min-width: 0;
+}
+.snark-sync-diff-col-title {
+  font-weight: 600;
+  font-size: var(--font-ui-small);
+  margin-bottom: 6px;
+}
+.snark-sync-diff-lines {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+}
+.snark-sync-diff-line {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+  border-radius: 2px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.snark-sync-diff-line .ln {
+  flex: none;
+  width: 2.4em;
+  text-align: right;
+  color: var(--text-faint);
+  user-select: none;
+}
+.snark-sync-diff-line.is-removed {
+  background: rgba(255, 99, 71, 0.16);
+}
+.snark-sync-diff-line.is-added {
+  background: rgba(46, 160, 67, 0.16);
+}
+@media (max-width: 800px) {
+  .snark-sync-diff-cols {
+    grid-template-columns: 1fr;
+  }
+}

@@ -189,6 +189,31 @@ export function splitLeadingH1(body: string): { title: string; body: string } | 
   };
 }
 
+/** 粗略的 slug 生成：保留标题里的英文/数字（重音转 ASCII），其余字符折叠为连字符。 */
+export function slugFromTitle(title: string): string {
+  const ascii = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+  return ascii;
+}
+
+/** 比较 a/b 两个版本号（忽略前缀 v，缺的段按 0）；返回 -1 / 0 / 1 */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.replace(/^v/i, "").split(/[.\-+]/).map((s) => parseInt(s, 10) || 0);
+  const pb = b.replace(/^v/i, "").split(/[.\-+]/).map((s) => parseInt(s, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va !== vb) return va > vb ? 1 : -1;
+  }
+  return 0;
+}
+
 /** 简单的模态框按钮生成 */
 export function htmlTag<K extends keyof HTMLElementTagNameMap>(
   tag: K,

@@ -4,12 +4,14 @@ import { PublishContext, buildStatusLine } from "./publish";
 import { DEFAULT_SETTINGS, SnarkSettings, SnarkSettingTab } from "./settings";
 import { FriendsModal } from "./modals/FriendsModal";
 import { ManagerModal } from "./modals/ManagerModal";
+import { CollectionModal } from "./modals/CollectionModal";
 import { MemeModal } from "./modals/MemeModal";
 import { R2ImagesModal } from "./modals/R2ImagesModal";
 import { SyncModal } from "./modals/SyncModal";
 import { PublishView, VIEW_TYPE_SNARK_BLOG } from "./panel";
 import { buildSyncList, pullIntoVault } from "./sync";
-import { pickMomentsRoot, errorNotice, hhmm, todayISO } from "./utils";
+import { compareVersions, pickMomentsRoot, errorNotice, hhmm, todayISO } from "./utils";
+import { confirmAsync } from "./modals/ConfirmModal";
 import { r2Config } from "./r2";
 
 export default class SnarkBlogCmsPlugin extends Plugin {
@@ -41,21 +43,32 @@ export default class SnarkBlogCmsPlugin extends Plugin {
       name: "检查并拉取远端内容更新",
       callback: () => void this.checkRemoteUpdates(true),
     });
+    this.addCommand({
+      id: "check-plugin-update",
+      name: "检查并更新插件",
+      callback: () => void this.checkPluginUpdate(true),
+    });
     this.addCommand({ id: "manage-friends", name: "管理友链", callback: () => this.openFriends() });
+    this.addCommand({ id: "manage-collection", name: "管理拾集", callback: () => void this.openCollection() });
     this.addCommand({ id: "manage-images", name: "图床图片管理", callback: () => this.openR2Images() });
     this.addCommand({ id: "manage-memes", name: "Meme 图床", callback: () => this.openMemes() });
     this.addCommand({ id: "check-build", name: "查看最近构建", callback: () => void this.checkBuild() });
 
     this.app.workspace.onLayoutReady(() => {
-      if (!this.settings.autoSyncRemote) return;
-      const maybeAutoSync = () => {
-        if (!this.settings.autoSyncRemote) return;
-        if (Date.now() - this.lastAutoSyncAt < 2 * 60 * 1000) return;
-        void this.checkRemoteUpdates(false);
-      };
-      const timer = window.setTimeout(maybeAutoSync, 3000);
-      this.register(() => window.clearTimeout(timer));
-      this.registerDomEvent(window, "focus", maybeAutoSync);
+      if (this.settings.autoSyncRemote) {
+        const maybeAutoSync = () => {
+          if (!this.settings.autoSyncRemote) return;
+          if (Date.now() - this.lastAutoSyncAt < 2 * 60 * 1000) return;
+          void this.checkRemoteUpdates(false);
+        };
+        const timer = window.setTimeout(maybeAutoSync, 3000);
+        this.register(() => window.clearTimeout(timer));
+        this.registerDomEvent(window, "focus", maybeAutoSync);
+      }
+      if (this.settings.autoCheckPluginUpdate) {
+        const updateTimer = window.setTimeout(() => void this.checkPluginUpdate(false), 6000);
+        this.register(() => window.clearTimeout(updateTimer));
+      }
     });
   }
 
@@ -70,8 +83,10 @@ export default class SnarkBlogCmsPlugin extends Plugin {
         .setIcon("cloud-download")
         .onClick(() => void this.checkRemoteUpdates(true)),
     );
+    menu.addItem((item) => item.setTitle("检查并更新插件").setIcon("refresh-ccw").onClick(() => void this.checkPluginUpdate(true)));
     menu.addItem((item) => item.setTitle("管理已发布内容").setIcon("list").onClick(() => this.openManager()));
     menu.addItem((item) => item.setTitle("管理友链").setIcon("link").onClick(() => this.openFriends()));
+    menu.addItem((item) => item.setTitle("管理拾集").setIcon("library").onClick(() => void this.openCollection()));
     menu.addItem((item) => item.setTitle("图床图片管理").setIcon("image").onClick(() => this.openR2Images()));
     menu.addItem((item) => item.setTitle("Meme 图床").setIcon("smile").onClick(() => this.openMemes()));
     menu.addItem((item) => item.setTitle("查看最近构建").setIcon("activity").onClick(() => void this.checkBuild()));
@@ -196,6 +211,11 @@ export default class SnarkBlogCmsPlugin extends Plugin {
   private openFriends(): void {
     if (!this.configured()) return;
     new FriendsModal(this.app, this.ctx()).open();
+  }
+
+  private openCollection(): void {
+    if (!this.configured()) return;
+    new CollectionModal(this.app, this.ctx()).open();
   }
 
   private openR2Images(): void {
@@ -325,6 +345,81 @@ export default class SnarkBlogCmsPlugin extends Plugin {
       else console.warn("[snark-blog-cms] 自动检查远端更新失败", e);
     } finally {
       this.remoteSyncBusy = false;
+    }
+  }
+
+  async checkPluginUpdate(manual: boolean): Promise<void> {
+    if (!this.settings.token || !this.settings.owner || !this.settings.repo) {
+      if (manual) errorNotice("先在设置里填 GitHub token 与仓库信息");
+      return;
+    }
+    try {
+      const remoteManifest = await this.client.getContent("obsidian-plugin/dist/manifest.json");
+      if (!remoteManifest) {
+        if (manual) errorNotice("远端没有 obsidian-plugin/dist/manifest.json；请先构建并提交插件产物");
+        return;
+      }
+      let parsed: { version?: unknown };
+      try {
+        parsed = JSON.parse(remoteManifest.text);
+      } catch {
+        throw new Error("远端插件 manifest.json 解析失败");
+      }
+      const remoteVersion = String(parsed.version ?? "");
+      if (!remoteVersion) throw new Error("远端插件 manifest 缺少 version");
+      const currentVersion = this.manifest.version;
+      if (compareVersions(remoteVersion, currentVersion) <= 0) {
+        if (manual) new Notice(`插件已是最新（v${currentVersion}）`);
+        return;
+      }
+      if (manual) {
+        const ok = await confirmAsync(
+          this.app,
+          `发现插件新版本 v${remoteVersion}（当前 v${currentVersion}）。\n将下载并覆盖当前插件文件，之后需要重新加载 Obsidian 插件或重启。继续？`,
+        );
+        if (!ok) return;
+        await this.installPluginUpdate(remoteManifest.text, remoteVersion);
+      } else {
+        const notice = new Notice(
+          `插件有新版本 v${remoteVersion}（当前 v${currentVersion}）。点击安装更新`,
+          12000,
+        );
+        notice.noticeEl.style.cursor = "pointer";
+        notice.noticeEl.addEventListener("click", () => {
+          notice.hide();
+          void this.installPluginUpdate(remoteManifest.text, remoteVersion);
+        });
+      }
+    } catch (e) {
+      if (manual) errorNotice(String((e as Error).message ?? e));
+      else console.warn("[snark-blog-cms] 检查插件更新失败", e);
+    }
+  }
+
+  private async installPluginUpdate(
+    remoteManifestText: string,
+    remoteVersion: string,
+  ): Promise<void> {
+    const configDir = this.app.vault.configDir || ".obsidian";
+    const dir =
+      this.manifest.dir && this.manifest.dir.startsWith(`${configDir}/`)
+        ? this.manifest.dir
+        : `${configDir}/plugins/${this.manifest.id}`;
+    try {
+      const files = ["main.js", "styles.css"];
+      const contents: Record<string, string> = { "manifest.json": remoteManifestText };
+      for (const file of files) {
+        const remote = await this.client.getContent(`obsidian-plugin/dist/${file}`);
+        if (!remote) throw new Error(`远端缺少 obsidian-plugin/dist/${file}`);
+        contents[file] = remote.text;
+      }
+      const base = dir.replace(/^\/+|\/+$/g, "");
+      for (const [file, text] of Object.entries(contents)) {
+        await this.app.vault.adapter.write(`${base}/${file}`, text);
+      }
+      new Notice(`插件已更新到 v${remoteVersion}，请重新加载 Obsidian 插件或重启后生效。`, 12000);
+    } catch (e) {
+      errorNotice(`更新插件失败：${String((e as Error).message ?? e)}`);
     }
   }
 }

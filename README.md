@@ -173,7 +173,7 @@ npm run preview  # 预览构建结果（含搜索索引）
 
 ## 用 Obsidian 发布（Snark 博客 插件）
 
-在 Obsidian 里写作并直接发布：`obsidian-plugin/` 是随本仓库维护的 Obsidian 插件，把 vault 笔记按 `content.config.ts` 的 schema 转成 mdx、单文件提交到 main，触发 Actions 构建上线；同时支持纪事（含 lock/bgm）与友链可视化管理。安装与使用见 [obsidian-plugin/README.md](obsidian-plugin/README.md)。更新插件：在仓库根目录执行 `npm run plugin:install -- /path/to/你的ObsidianVault`。
+在 Obsidian 里写作并直接发布：`obsidian-plugin/` 是随本仓库维护的 Obsidian 插件，把 vault 笔记按 `content.config.ts` 的 schema 转成 mdx、单文件提交到 main，触发 Actions 构建上线；同时支持纪事（含 lock/bgm）、友链与拾集可视化管理、远端内容自动拉取、冲突对比、Callout/高亮转换，并可从仓库 `obsidian-plugin/dist` 自更新。安装与使用见 [obsidian-plugin/README.md](obsidian-plugin/README.md)。也可在仓库根目录执行 `npm run plugin:install -- /path/to/你的ObsidianVault` 构建并安装。
 
 ---
 

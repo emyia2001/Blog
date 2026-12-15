@@ -16,7 +16,7 @@ npm run plugin:install -- /path/to/你的ObsidianVault
 
 也可以手动构建并复制：
 
-1. 在 `obsidian-plugin/` 执行 `npm run build`，产物在 `dist/`（`main.js` + `manifest.json` + `styles.css`；`dist/` 不进 Git，改动源码后需重新构建）。
+1. 在 `obsidian-plugin/` 执行 `npm run build`，产物在 `dist/`（`main.js` + `manifest.json` + `styles.css`；`dist/` 入库供插件自更新使用，改动源码后需重新构建并提交）。
 2. 把 `dist/` 里三个文件复制到你 vault 的 `.obsidian/plugins/snark-blog-cms/`（目录名随意，需与 manifest 的 `id` 不冲突即可）：
 
    ```bash
@@ -61,14 +61,18 @@ npm run plugin:install -- /path/to/你的ObsidianVault
 | **同步博客内容** | 抓取远端文章/动态到 vault：仅远端→下载为笔记；远端有更新→下载覆盖；远端已删→清除映射 |
 | **检查并拉取远端内容更新** | 立即检查远端分支并处理能安全自动拉取的更新（等同于启动/回到窗口时的自动检查） |
 | **管理友链** | 可视化增删改 `friends.json`，保存即回写 |
+| **管理拾集** | 可视化增删改、上移/下移 `src/data/collection.json` 里的书籍 / 电影 / 电视剧条目；音乐分类由网易云同步脚本生成，只读 |
 | **图床图片管理** | 列举 R2 桶内对象：复制公网链接、单个删除（需先配置 R2）；弹窗顶部「清理未引用图片」（SVG 图标按钮）可扫全桶 ↔ 仓库内容比对，列出未被任何已发布内容引用的孤儿图供批量删除 |
 | **Meme 图床** | 从 vault 选图上传到 R2 `meme/` 目录（页脚 meme 彩蛋的图源）：URL 自动追加进远端 `src/data/memes.ts` 并提交（可在设置里关掉，改为只复制 URL），成功后本地原图移入回收站；列表支持单条复制 / 批量复制清单 / 单个删除 |
 | **单篇图片清理** | 发布面板「清理未引用图片」：依据笔记的 `blog-images` 属性（发布时自动记录本篇上传的 R2 对象），删除本篇曾上传、但本地与远端正文都不再引用的图片 |
 | **查看最近构建** | 最近一次 Actions 运行状态 |
+| **检查并更新插件** | 读取仓库 `obsidian-plugin/dist`，发现新版本后下载覆盖当前插件文件；重新加载 Obsidian 后生效（启动时也会自动检查，有新版只发通知不自动覆盖） |
 
 发布面板含**全部属性**（「全部属性」折叠区：动态可选标题、标签、封面图、BGM、lock 问答、图谱配置、置顶/首字下沉/进图谱开关），面板里改完发布时会随提交写回笔记属性；清空某字段等于删除该属性。置顶与首字下沉仅文章有站点语义，动态模式下不显示。
 
 文章标题会自动从正文开头的 `# 一级标题` 读取（面板打开时若标题为空或还是文件名就自动填入）；发布时该 H1 会从正文移除，避免站点上出现「页面标题 + 正文标题」重复。frontmatter 里的 `title` 仍是权威值，面板里改标题会优先使用你改过的值。
+
+slug 字段旁提供「由标题生成」（提取标题里的英文/数字，中文标题无法自动转拼音时会提示手填）与「检查占用」（查询远端是否已有同名 `.mdx`，并区分是不是当前笔记）。
 
 ## 编辑已发布内容（双向闭环）
 
@@ -79,6 +83,7 @@ npm run plugin:install -- /path/to/你的ObsidianVault
    - 远端和本地都改过，或旧笔记还没有本地指纹 → 不自动覆盖，通知里提示手动处理（点击通知打开同步面板）
    - 远端新增 → 自动下载为笔记；远端删除 → 提示手动清理映射
    也可以随时用「检查并拉取远端内容更新」或「同步博客内容」手动处理；
+   同步面板里冲突条目有对比按钮：可并排查看本地 / 远端正文与关键属性，并选择「采用远端（覆盖本地）」或「用本地覆盖远端（提交 GitHub）」。
 2. **在 Obsidian 里改** → 直接改笔记正文/属性 → 「发布当前笔记」即为更新提交；
 3. 远端文件被删 → 同步面板提示「远端已删除」，可一键清除映射（笔记保留）；
 4. **删除远端文章时联动清理图床**：检测到仅被该文引用的 R2 图片会弹确认一并删除（跨笔记引用与其它端创建的内容不会误删/无法检测，均会提示）。
@@ -111,13 +116,13 @@ npm run plugin:install -- /path/to/你的ObsidianVault
 
 - **图片**：配置 R2 直传后粘贴/拖入即上传回填外链；未配置时只认外链——`![描述](https://img.snarkm.com/…)`，`![[附件]]` 会**阻止发布**并报行号。
 - **`[[笔记名]]` 自动转站内链接**：目标文章已发布（或已设 `slug`；已发布但没写 slug 时用仓库文件名兜底）时会转成 `[别名](/blog/<slug>/)`，正好生成图谱连线；匹配不到则原样保留并警告。动态没有 `/blog/` 落地页，不会转成站内链接。
-- `%%注释%%` 发布时移除；Callout（`> [!note]`）、`==高亮==` 等 Obsidian 特有语法**不转换**，正文请用标准 Markdown。
+- `%%注释%%` 发布时移除；Callout（`> [!note]`）会转成标准引用块（标题变粗体，类型映射为 Note/Info/Warning 等），`==高亮==` 会转成 `<mark>`，不会转换代码块里的内容。
 - 正文含裸 HTML（`<div>` 这类）会警告——MDX 对非标准 JSX 的 HTML 敏感，可能构建失败。
 
 ## 提交与冲突
 
 - 提交信息为中文 Conventional Commits（`docs: 发布文章《…》`、`docs: 发布动态《…》`、`chore: 更新友链`），**从不添加 Co-Authored-By**。
-- 远端文件被其他端（本地仓库 push / Pages CMS / 网页）改过时会弹确认，**不会静默覆盖**；建议先同步再发布。
+- 远端文件被其他端（本地仓库 push / Pages CMS / 网页）改过时会弹确认，**不会静默覆盖**；建议先同步再发布。同步面板支持并排对比与本地/远端两种解决方式。
 - 文章 slug 更名会提交新文件并删除旧文件，各一次提交。
 
 ## 开发
@@ -125,16 +130,16 @@ npm run plugin:install -- /path/to/你的ObsidianVault
 ```bash
 npm install
 npm run dev      # watch 模式，dist/ 实时更新
-npm run build    # tsc --noEmit + esbuild → dist/
+npm run build    # tsc --noEmit + esbuild --prod → dist/（dist/ 入库，供插件自更新读取）
 ```
 
-源码结构：`src/main.ts`（入口/命令/自动同步检查）、`settings.ts`、`github.ts`（Contents API + 文件树 + Actions）、`frontmatter.ts`（属性映射、YAML 序列化与解析）、`noteHash.ts`（本地笔记指纹）、`converter.ts`（正文转换与风险检测）、`publish.ts`（发布编排）、`panel.ts`（右侧发布面板与动态时间线卡片）、`sync.ts`（远端抓取与比对）、`modals/`（管理 / 同步 / 友链 / 确认）。
+源码结构：`src/main.ts`（入口/命令/自动同步与插件更新检查）、`settings.ts`、`github.ts`（Contents API + 文件树 + Actions）、`frontmatter.ts`（属性映射、YAML 序列化与解析）、`noteHash.ts`（本地笔记指纹）、`converter.ts`（正文转换与风险检测）、`publish.ts`（发布编排）、`panel.ts`（右侧发布面板与动态时间线卡片）、`sync.ts`（远端抓取与比对）、`modals/`（管理 / 同步 / 冲突对比 / 友链 / 拾集 / 确认）。
 
 ## 已知边界
 
-- 拾集（`collection.ts`）暂不可管理。
+- 拾集音乐分类由 `npm run sync:music` 从网易云歌单生成，插件里只读；书籍/电影/电视剧在 `collection.json` 中由插件管理。
 - 站点 `/chronicle/<锚点>/` 详情页暂不支持 `lock`，且当前对**所有**动态都会生成该页：带锁正文可能被直接通过该地址读到（不只长文）。插件会拦截「lock + 正文 >800 字」这条显式链路，但站点侧补上 lock 支持前，带锁内容仍有暴露风险。
 - 同步以 `blog-hash` 识别远端变化、以 `blog-note-hash` 识别本地是否也有改动；早期版本发布的笔记没有本地指纹，在同步面板里显示「已同步 · 待建指纹」，点下载（以远端重建笔记）或下次发布后会自动补齐，之后才能安全地自动更新。
 - 自动检查只在 Obsidian 桌面端运行（依赖窗口 focus 事件），并受 GitHub API 限额约束；只有远端分支 HEAD 变化时才拉取文件列表。
-- 插件本体更新仍需在本仓库执行 `npm run plugin:install -- <vault>`（或手动构建后复制 dist）；它不会自动覆盖自己。
+- 插件本体支持从仓库 `obsidian-plugin/dist` 自更新（设置或命令行「检查并更新插件」），覆盖后需重新加载 Obsidian；开发时改完插件源码要执行 `npm run plugin:build` 并把 `obsidian-plugin/dist` 一起提交，否则远端自更新拿到的还是旧产物。
 - 构建失败需到 Actions 看日志；插件会在「查看最近构建」里给出入口。

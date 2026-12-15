@@ -11,11 +11,14 @@ export interface SnarkSettings {
   postsDir: string;
   momentsDir: string;
   friendsPath: string;
+  collectionPath: string;
   siteUrl: string;
   /** 「同步博客内容」抓取远端文件放进 vault 的文件夹（空 = vault 根目录） */
   syncFolder: string;
   /** 启动/回到窗口时自动检查并拉取远端内容更新（仅安全的远端改动） */
   autoSyncRemote: boolean;
+  /** 启动时检查远端 obsidian-plugin/dist 是否有新版本 */
+  autoCheckPluginUpdate: boolean;
   /** 上次检查到的远端分支 HEAD（内部缓存，用来减少无谓的内容拉取） */
   lastRemoteSha: string;
   /** R2 直传（S3 兼容）：粘贴/拖入图片自动上传并回填外链；任一项为空即停用 */
@@ -39,9 +42,11 @@ export const DEFAULT_SETTINGS: SnarkSettings = {
   postsDir: "src/content/posts",
   momentsDir: "src/content/moments",
   friendsPath: "src/data/friends.json",
+  collectionPath: "src/data/collection.json",
   siteUrl: "https://snarkm.com",
   syncFolder: "博客",
   autoSyncRemote: true,
+  autoCheckPluginUpdate: true,
   lastRemoteSha: "",
   r2AccessKey: "",
   r2SecretKey: "",
@@ -123,6 +128,11 @@ export class SnarkSettingTab extends PluginSettingTab {
       .addText((t) => t.setValue(s.friendsPath).onChange((v) => { s.friendsPath = v.trim().replace(/^\/+|\/+$/g, ""); save(); }));
 
     new Setting(containerEl)
+      .setName("拾集数据文件")
+      .setDesc("collection.json 的仓库路径（拾集管理面板读写它；音乐由 sync:music 生成，不在此文件）")
+      .addText((t) => t.setValue(s.collectionPath).onChange((v) => { s.collectionPath = v.trim().replace(/^\/+|\/+$/g, ""); save(); }));
+
+    new Setting(containerEl)
       .setName("线上站点 URL")
       .setDesc("用于「线上页面」跳转")
       .addText((t) => t.setValue(s.siteUrl).onChange((v) => { s.siteUrl = v.trim().replace(/\/+$/, ""); save(); }));
@@ -138,6 +148,23 @@ export class SnarkSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.autoSyncRemote).onChange((v) => {
           s.autoSyncRemote = v;
+          save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(`插件版本 v${this.plugin.manifest.version}`)
+      .setDesc("从仓库 obsidian-plugin/dist 检查新版本；下载覆盖后需重新加载 Obsidian 插件（或重启）才生效。")
+      .addButton((btn) =>
+        btn.setButtonText("检查更新").onClick(() => void this.plugin.checkPluginUpdate(true)),
+      );
+
+    new Setting(containerEl)
+      .setName("启动时检查插件更新")
+      .setDesc("启动 Obsidian 时检查远端插件版本；有新版时只发通知，点击通知才下载安装。")
+      .addToggle((t) =>
+        t.setValue(s.autoCheckPluginUpdate).onChange((v) => {
+          s.autoCheckPluginUpdate = v;
           save();
         }),
       );
