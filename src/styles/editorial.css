@@ -533,22 +533,37 @@ button.page-head__aside:focus-visible {
   font-size: 1.08em;
 }
 
-/* 期刊风正文分隔：居中短线，替代默认的整行孤线。
-   Tailwind preflight 的 hr 是 height:0，不恢复高度时 ::before 的短线会被压没。 */
+/* 期刊风正文分隔：整行细线 + 居中的三枚菱形花饰，替代默认的整行孤线。
+   Tailwind preflight 的 hr 是 height:0，需显式恢复高度；花饰用纸色底遮住
+   中线，避免线和菱形叠在一起。 */
 .prose hr {
-  height: auto;
+  position: relative;
+  height: 1rem;
   border: none;
-  margin: 2.8em auto;
-  text-align: center;
+  margin: 2.8em 0;
+  background: linear-gradient(
+      90deg,
+      transparent,
+      var(--color-ed-rule) 18%,
+      var(--color-ed-rule) 82%,
+      transparent
+    )
+    center / 100% 1px no-repeat;
 }
 
 .prose hr::before {
-  content: '';
-  display: block;
-  width: 3rem;
-  height: 1px;
-  margin-inline: auto;
-  background: var(--color-ed-rule-strong);
+  content: '◆ ◆ ◆';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 0.85rem;
+  background: var(--color-ed-bg);
+  color: var(--color-ed-accent);
+  font-size: 0.5rem;
+  line-height: 1;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
 }
 
 /* --- Code blocks: sit on warm paper, with a header bar + copy button --- */
