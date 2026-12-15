@@ -24,6 +24,8 @@ npm run dev       # 开发服务器 http://localhost:4321（server.host=true，�
 npm run build     # 构建到 dist/，并在 postbuild 生成 Pagefind 索引
 npm run preview   # 预览构建产物（含搜索索引）
 npm run check     # astro check：内容集合类型 + 组件内客户端脚本类型（0 错误是提交门槛）
+npm run plugin:build   # 构建 obsidian-plugin 到 obsidian-plugin/dist
+npm run plugin:install -- /path/to/vault  # 构建并安装/更新 Obsidian 插件到 vault
 ```
 
 - **postbuild 会裁剪 Pagefind 的官方 UI 资产**（`scripts/prune-pagefind.mjs`，约 400KB 用不到的文件）；
@@ -70,7 +72,7 @@ src/
 │                          / rehype-code-block.ts / rehype-image-attrs.ts / rehype-table-wrap.ts
 ├── worker.ts              API Worker（/api/bark 友链申请推送、/api/likes 点赞聚合；其余透传 ASSETS）
 public/                    fonts/（本地 woff2）、images/（头像/OG 图）、_headers（响应头，Workers 静态资源同样读取）
-scripts/                   gen-cover-variants.mjs（封面派生图）、prune-pagefind.mjs（产物裁剪）
+scripts/                   gen-cover-variants.mjs（封面派生图）、prune-pagefind.mjs（产物裁剪）、install-obsidian-plugin.mjs（构建并安装 Obsidian 插件）
 .pages.yml                 Pages CMS 配置（posts + moments 集合）
 ```
 

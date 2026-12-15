@@ -9,6 +9,9 @@ export const BLOG_PATH_PROP = "blog-path";
 /** 笔记属性里记录上次同步/发布内容指纹的属性名（同步时识别远端是否被其他端改过） */
 export const BLOG_HASH_PROP = "blog-hash";
 
+/** 笔记属性里记录本地笔记内容的指纹（自动同步时判断本地是否也有改动） */
+export const BLOG_NOTE_HASH_PROP = "blog-note-hash";
+
 /** 笔记属性里记录本篇曾上传到 R2 的对象 key 列表（单篇清理未引用图片的依据） */
 export const BLOG_IMAGES_PROP = "blog-images";
 
@@ -169,6 +172,21 @@ export function firstParagraph(body: string, max = 90): string {
   }
   const text = buf.join(" ").replace(/[*_`~[\]]/g, "").trim();
   return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/**
+ * 取正文开头的一级标题（前面允许空行），返回标题文本与去掉该 H1 后的正文。
+ * 只认正文开头：正文中间的 H1 不当作标题，避免误删正文小节。
+ */
+export function splitLeadingH1(body: string): { title: string; body: string } | null {
+  const match = body.match(/^(?:\uFEFF)?(?:[ \t]*\r?\n)*[ \t]*#[ \t]+(.+?)[ \t]*(?:\r?\n|$)/);
+  if (!match) return null;
+  const title = match[1].replace(/[ \t]+#+[ \t]*$/, "").trim();
+  if (!title) return null;
+  return {
+    title,
+    body: body.slice(match[0].length).replace(/^\r?\n+/, ""),
+  };
 }
 
 /** 简单的模态框按钮生成 */

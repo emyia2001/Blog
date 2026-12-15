@@ -120,6 +120,20 @@ export class GitHubClient {
     return (json?.sha as string) ?? null;
   }
 
+  /** 远端分支当前 HEAD commit sha；用于便宜地判断“自上次检查后有没有新提交” */
+  async getBranchHeadSha(): Promise<string> {
+    const url = `${API_ROOT}/repos/${this.cfg.owner}/${this.cfg.repo}/branches/${encodeURIComponent(this.cfg.branch)}`;
+    const { status, json } = await this.raw("GET", url);
+    if (status >= 300) {
+      throw new Error(this.friendlyError(status, json?.message ?? "读取分支失败"));
+    }
+    const sha = json?.commit?.sha;
+    if (typeof sha !== "string" || !sha) {
+      throw new Error("读取分支 HEAD 失败：响应缺少 commit.sha");
+    }
+    return sha;
+  }
+
   /**
    * 新建或更新文件。
    * onConflict：当远端 sha 与我们基于的不一致（409/422）或新建时文件已存在，

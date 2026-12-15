@@ -7,7 +7,15 @@ import {
   remoteToNoteProperties,
 } from "./frontmatter";
 import { PublishContext } from "./publish";
-import { BLOG_HASH_PROP, BLOG_PATH_PROP, POSTS_DIR_NAME, pickMomentsRoot, sha256Hex } from "./utils";
+import { noteContentHash, stampNoteHash } from "./noteHash";
+import {
+  BLOG_HASH_PROP,
+  BLOG_NOTE_HASH_PROP,
+  BLOG_PATH_PROP,
+  POSTS_DIR_NAME,
+  pickMomentsRoot,
+  sha256Hex,
+} from "./utils";
 
 export type SyncStatus = "remote-only" | "synced" | "remote-changed" | "remote-deleted";
 
@@ -18,6 +26,10 @@ export interface SyncEntry {
   text: string; // 远端内容（remote-deleted 为空）
   local: TFile | null;
   status: SyncStatus;
+  /** 远端改动时本地笔记是否也有改动；undefined = 旧笔记缺少本地指纹 */
+  localChanged?: boolean;
+  /** 本地笔记是否有 blog-note-hash（旧版本笔记没有，需手动同步一次建立基线） */
+  hasLocalHash?: boolean;
 }
 
 export function kindOfPath(ctx: PublishContext, path: string): "posts" | "moments" {
@@ -42,7 +54,10 @@ export async function buildSyncList(
   onProgress?: (done: number, total: number) => void,
 ): Promise<SyncEntry[]> {
   const remotePaths = await listRemoteContent(ctx);
-  const localByPath = new Map<string, { file: TFile; hash: string | undefined; title: string }>();
+  const localByPath = new Map<
+    string,
+    { file: TFile; hash: string | undefined; noteHash: string | undefined; title: string }
+  >();
   for (const file of ctx.app.vault.getMarkdownFiles()) {
     const cache = ctx.app.metadataCache.getFileCache(file);
     const raw = cache?.frontmatter as Record<string, unknown> | undefined;
@@ -52,6 +67,8 @@ export async function buildSyncList(
     localByPath.set(blogPath, {
       file,
       hash: typeof raw?.[BLOG_HASH_PROP] === "string" ? (raw[BLOG_HASH_PROP] as string) : undefined,
+      noteHash:
+        typeof raw?.[BLOG_NOTE_HASH_PROP] === "string" ? (raw[BLOG_NOTE_HASH_PROP] as string) : undefined,
       // 动态默认无标题：用「类型 · 日期」兜底，避免列表里只剩 moment-…
       title: props.title ?? (kindOfPath(ctx, blogPath) === "moments" ? momentDisplayName(props) : file.basename),
     });
@@ -82,6 +99,15 @@ export async function buildSyncList(
     // 指纹比对：本地没有 blog-hash（旧版本发布的笔记）一律视为远端有更新，覆盖一次即补写指纹
     const remoteHash = text ? await sha256Hex(text) : null;
     const synced = local.hash !== undefined && remoteHash !== null && remoteHash === local.hash;
+    let localChanged: boolean | undefined;
+    if (!synced && local.noteHash) {
+      try {
+        const localText = await ctx.app.vault.read(local.file);
+        localChanged = (await noteContentHash(localText)) !== local.noteHash;
+      } catch {
+        localChanged = undefined;
+      }
+    }
     entries.push({
       path,
       kind,
@@ -89,13 +115,23 @@ export async function buildSyncList(
       text,
       local: local.file,
       status: synced ? "synced" : "remote-changed",
+      localChanged,
+      hasLocalHash: !!local.noteHash,
     });
   }
 
   // 远端已删除但本地仍挂着映射的笔记
   for (const [path, local] of localByPath) {
     if (!remoteSet.has(path)) {
-      entries.push({ path, kind: kindOfPath(ctx, path), title: local.title, text: "", local: local.file, status: "remote-deleted" });
+      entries.push({
+        path,
+        kind: kindOfPath(ctx, path),
+        title: local.title,
+        text: "",
+        local: local.file,
+        status: "remote-deleted",
+        hasLocalHash: !!local.noteHash,
+      });
     }
   }
 
@@ -137,6 +173,7 @@ export async function pullIntoVault(ctx: PublishContext, entry: SyncEntry): Prom
 
   if (entry.local) {
     await ctx.app.vault.process(entry.local, () => noteText);
+    await stampNoteHash(ctx.app, entry.local);
     return entry.local;
   }
 
@@ -160,6 +197,7 @@ export async function pullIntoVault(ctx: PublishContext, entry: SyncEntry): Prom
   }
   const fullPath = await availableNotePath(ctx.app, dir, pathBase(entry.path), entry.path);
   const file = await ctx.app.vault.create(fullPath, noteText);
+  await stampNoteHash(ctx.app, file);
   return file;
 }
 
@@ -168,5 +206,6 @@ export async function clearMapping(ctx: PublishContext, file: TFile): Promise<vo
   await ctx.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
     delete fm[BLOG_PATH_PROP];
     delete fm[BLOG_HASH_PROP];
+    delete fm[BLOG_NOTE_HASH_PROP];
   });
 }

@@ -88,10 +88,18 @@ export class SyncModal extends Modal {
 
   private buildRow(list: HTMLElement, entry: SyncEntry): void {
     const li = list.createEl("li");
-    li.createDiv({
+    const badge = li.createDiv({
       cls: `snark-cms-badge${entry.status === "remote-deleted" ? " is-draft" : ""}`,
-      text: STATUS_LABEL[entry.status],
+      text:
+        entry.status === "remote-changed" && entry.localChanged === true
+          ? "远端/本地都有更新"
+          : entry.status === "synced" && entry.local && entry.hasLocalHash === false
+            ? "已同步 · 待建指纹"
+          : STATUS_LABEL[entry.status],
     });
+    if (entry.status === "remote-changed" && entry.localChanged !== false) {
+      badge.title = "本地笔记也有修改，或旧笔记缺少同步指纹；下载前会确认覆盖";
+    }
 
     const main = li.createDiv({ cls: "snark-cms-item-main" });
     main.createDiv({ cls: "snark-cms-item-title", text: entry.title });
@@ -101,8 +109,20 @@ export class SyncModal extends Modal {
     }
 
     const actions = li.createDiv({ cls: "snark-cms-item-actions" });
-    if (needsPull(entry)) {
-      this.iconBtn(actions, "download", entry.local ? "下载并覆盖本地笔记" : "下载为笔记", () => void this.pull(entry));
+    const canPull =
+      needsPull(entry) ||
+      (entry.status === "synced" && entry.local !== null && entry.hasLocalHash === false);
+    if (canPull) {
+      this.iconBtn(
+        actions,
+        "download",
+        needsPull(entry)
+          ? entry.local
+            ? "下载并覆盖本地笔记"
+            : "下载为笔记"
+          : "以远端内容重建本地笔记并建立同步指纹",
+        () => void this.pull(entry),
+      );
     }
     if (entry.status === "remote-deleted") {
       this.iconBtn(actions, "unlink", "清除 blog-path 映射（保留笔记内容）", () =>
@@ -126,7 +146,9 @@ export class SyncModal extends Modal {
 
   /** 单条下载；远端有更新且本地存在时先确认覆盖 */
   private async pull(entry: SyncEntry): Promise<void> {
-    if (entry.status === "remote-changed" && entry.local) {
+    const shouldConfirm =
+      entry.local !== null && (entry.status !== "remote-changed" || entry.localChanged !== false);
+    if (shouldConfirm) {
       const ok = await confirmAsync(
         this.app,
         `下载将覆盖本地笔记《${entry.title}》（你对它的本地修改会丢失）。继续？`,
@@ -136,6 +158,8 @@ export class SyncModal extends Modal {
     try {
       entry.local = await pullIntoVault(this.ctx, entry);
       entry.status = "synced";
+      entry.localChanged = false;
+      entry.hasLocalHash = true;
       successNotice(`已下载 ${entry.path}`);
     } catch (e) {
       errorNotice(String((e as Error).message ?? e));
@@ -148,7 +172,9 @@ export class SyncModal extends Modal {
   private async pullAll(): Promise<void> {
     const targets = this.entries.filter(needsPull);
     if (!targets.length) return;
-    const overwrites = targets.filter((e) => e.local).length;
+    const overwrites = targets.filter(
+      (e) => e.local && !(e.status === "remote-changed" && e.localChanged === false),
+    ).length;
     const ok = await confirmAsync(
       this.app,
       overwrites

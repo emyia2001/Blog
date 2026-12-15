@@ -8,12 +8,16 @@ import { MemeModal } from "./modals/MemeModal";
 import { R2ImagesModal } from "./modals/R2ImagesModal";
 import { SyncModal } from "./modals/SyncModal";
 import { PublishView, VIEW_TYPE_SNARK_BLOG } from "./panel";
+import { buildSyncList, pullIntoVault } from "./sync";
 import { pickMomentsRoot, errorNotice, hhmm, todayISO } from "./utils";
 import { r2Config } from "./r2";
 
 export default class SnarkBlogCmsPlugin extends Plugin {
   settings: SnarkSettings = { ...DEFAULT_SETTINGS };
   client: GitHubClient = new GitHubClient({ token: "", owner: "", repo: "", branch: "main" });
+  private remoteSyncBusy = false;
+  private lastAutoSyncAt = 0;
+  private lastAutoSyncNoticeKey = "";
 
   async onload(): Promise<void> {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
@@ -32,10 +36,27 @@ export default class SnarkBlogCmsPlugin extends Plugin {
     this.addCommand({ id: "publish-current", name: "打开发布面板", callback: () => this.openPublishPanel() });
     this.addCommand({ id: "manage-published", name: "管理已发布内容", callback: () => this.openManager() });
     this.addCommand({ id: "sync-content", name: "同步博客内容（拉取远端）", callback: () => this.openSync() });
+    this.addCommand({
+      id: "check-remote",
+      name: "检查并拉取远端内容更新",
+      callback: () => void this.checkRemoteUpdates(true),
+    });
     this.addCommand({ id: "manage-friends", name: "管理友链", callback: () => this.openFriends() });
     this.addCommand({ id: "manage-images", name: "图床图片管理", callback: () => this.openR2Images() });
     this.addCommand({ id: "manage-memes", name: "Meme 图床", callback: () => this.openMemes() });
     this.addCommand({ id: "check-build", name: "查看最近构建", callback: () => void this.checkBuild() });
+
+    this.app.workspace.onLayoutReady(() => {
+      if (!this.settings.autoSyncRemote) return;
+      const maybeAutoSync = () => {
+        if (!this.settings.autoSyncRemote) return;
+        if (Date.now() - this.lastAutoSyncAt < 2 * 60 * 1000) return;
+        void this.checkRemoteUpdates(false);
+      };
+      const timer = window.setTimeout(maybeAutoSync, 3000);
+      this.register(() => window.clearTimeout(timer));
+      this.registerDomEvent(window, "focus", maybeAutoSync);
+    });
   }
 
   private showRibbonMenu(e: MouseEvent): void {
@@ -43,6 +64,12 @@ export default class SnarkBlogCmsPlugin extends Plugin {
     menu.addItem((item) => item.setTitle("新建动态").setIcon("plus").onClick(() => void this.createMoment()));
     menu.addItem((item) => item.setTitle("打开发布面板").setIcon("send").onClick(() => this.openPublishPanel()));
     menu.addItem((item) => item.setTitle("同步博客内容（拉取远端）").setIcon("refresh-cw").onClick(() => this.openSync()));
+    menu.addItem((item) =>
+      item
+        .setTitle("检查并拉取远端更新")
+        .setIcon("cloud-download")
+        .onClick(() => void this.checkRemoteUpdates(true)),
+    );
     menu.addItem((item) => item.setTitle("管理已发布内容").setIcon("list").onClick(() => this.openManager()));
     menu.addItem((item) => item.setTitle("管理友链").setIcon("link").onClick(() => this.openFriends()));
     menu.addItem((item) => item.setTitle("图床图片管理").setIcon("image").onClick(() => this.openR2Images()));
@@ -206,6 +233,98 @@ export default class SnarkBlogCmsPlugin extends Plugin {
       new Notice(frag, 10000);
     } catch (e) {
       errorNotice(String((e as Error).message ?? e));
+    }
+  }
+
+  private isFileOpen(file: TFile): boolean {
+    return this.app.workspace.getLeavesOfType("markdown").some((leaf) => {
+      const view = leaf.view;
+      return view instanceof MarkdownView && view.file?.path === file.path;
+    });
+  }
+
+  /**
+   * 检查远端 posts/moments 是否领先于 vault，并安全地自动拉取：
+   * - 远端新增（本地没有映射）→ 下载为笔记
+   * - 远端更新且本地笔记未改动（blog-note-hash 一致、且没在编辑器打开）→ 覆盖本地
+   * - 本地也有改动 / 正在打开 / 旧笔记缺指纹 → 不自动覆盖，发通知让用户手动处理
+   */
+  private async checkRemoteUpdates(manual: boolean): Promise<void> {
+    if (this.remoteSyncBusy) return;
+    if (!this.settings.token || !this.settings.owner || !this.settings.repo) {
+      if (manual) errorNotice("先在设置里填 GitHub token 与仓库信息");
+      return;
+    }
+    this.remoteSyncBusy = true;
+    if (!manual) this.lastAutoSyncAt = Date.now();
+    try {
+      const head = await this.client.getBranchHeadSha();
+      if (head && this.settings.lastRemoteSha === head) {
+        if (manual) new Notice("远端内容已是最新");
+        return;
+      }
+      const entries = await buildSyncList(this.ctx());
+      const needsAttention = entries.filter(
+        (e) =>
+          e.status === "remote-deleted" ||
+          (e.status === "remote-changed" &&
+            (e.localChanged !== false || (e.local !== null && this.isFileOpen(e.local)))),
+      );
+      const safe = entries.filter(
+        (e) =>
+          e.status === "remote-only" ||
+          (e.status === "remote-changed" &&
+            e.localChanged === false &&
+            !(e.local && this.isFileOpen(e.local))),
+      );
+      let pulled = 0;
+      const failures: string[] = [];
+      for (const entry of safe) {
+        try {
+          entry.local = await pullIntoVault(this.ctx(), entry);
+          entry.status = "synced";
+          pulled++;
+        } catch (e) {
+          failures.push(`${entry.path}: ${String((e as Error).message ?? e)}`);
+        }
+      }
+      const unresolved = needsAttention.length > 0 || failures.length > 0;
+      if (!unresolved && head) {
+        this.settings.lastRemoteSha = head;
+        await this.saveSettings();
+      }
+
+      const parts: string[] = [];
+      if (pulled) parts.push(`已自动拉取 ${pulled} 篇远端更新`);
+      if (needsAttention.length)
+        parts.push(`${needsAttention.length} 篇远端有更新但本地也有改动/正在打开，需要手动处理`);
+      if (failures.length) parts.push(`${failures.length} 篇拉取失败`);
+      if (parts.length) {
+        const attentionKey = needsAttention.map((e) => e.path).sort().join(",");
+        const failureKey = failures.map((f) => f.split(":")[0]).sort().join(",");
+        const key = `${head}|${attentionKey}|${failureKey}`;
+        if (manual || key !== this.lastAutoSyncNoticeKey) {
+          this.lastAutoSyncNoticeKey = key;
+          const notice = new Notice(
+            `${parts.join("；")}${needsAttention.length ? "。点击打开同步面板" : ""}`,
+            12000,
+          );
+          if (needsAttention.length) {
+            notice.noticeEl.style.cursor = "pointer";
+            notice.noticeEl.addEventListener("click", () => {
+              notice.hide();
+              this.openSync();
+            });
+          }
+        }
+      } else if (manual) {
+        new Notice("远端内容已是最新");
+      }
+    } catch (e) {
+      if (manual) errorNotice(String((e as Error).message ?? e));
+      else console.warn("[snark-blog-cms] 自动检查远端更新失败", e);
+    } finally {
+      this.remoteSyncBusy = false;
     }
   }
 }

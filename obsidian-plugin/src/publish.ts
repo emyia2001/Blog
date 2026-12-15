@@ -4,9 +4,11 @@ import type { SnarkSettings } from "./settings";
 import { MomentType, NoteProps, buildFrontmatter, flipDraft, readNoteProps, stripFrontmatter } from "./frontmatter";
 import { LinkMap, addToLinkMap, convertBody } from "./converter";
 import { r2Config, R2Config, deleteR2Object, uploadImageToR2 } from "./r2";
+import { stampNoteHash } from "./noteHash";
 import {
   BLOG_HASH_PROP,
   BLOG_IMAGES_PROP,
+  BLOG_NOTE_HASH_PROP,
   BLOG_PATH_PROP,
   LONG_BODY_LIMIT,
   SLUG_RE,
@@ -15,6 +17,7 @@ import {
   kindFromVaultPath,
   momentAnchor,
   sha256Hex,
+  splitLeadingH1,
   errorNotice,
   successNotice,
 } from "./utils";
@@ -188,10 +191,19 @@ export async function publishNote(
   const s = ctx.settings;
   const props = readNoteProps(ctx.app.metadataCache.getFileCache(file)?.frontmatter);
 
+  const noteText = await ctx.app.vault.read(file);
+  const rawBody = stripFrontmatter(noteText);
+  const leadingH1 = form.kind === "posts" ? splitLeadingH1(rawBody) : null;
+  let effectiveTitle = form.title.trim();
+  // 旧版插件把文件名写成了 title；若正文开头有 H1，优先把它作为页面标题
+  if (form.kind === "posts" && leadingH1 && (!effectiveTitle || effectiveTitle === file.basename)) {
+    effectiveTitle = leadingH1.title;
+  }
+
   // 1. 校验
   const issues: string[] = [];
   if (form.kind === "posts") {
-    if (!form.title.trim()) issues.push("缺少标题");
+    if (!effectiveTitle) issues.push("缺少标题");
     if (!form.slug) issues.push("缺少 slug（英文短名）");
     else if (!SLUG_RE.test(form.slug)) issues.push(`slug「${form.slug}」不合法，只能用英文小写、数字和连字符`);
     if (!form.excerpt.trim()) issues.push("缺少摘要 excerpt（用于列表、分享卡与相关文章）");
@@ -206,11 +218,9 @@ export async function publishNote(
   if (issues.length) throw new Error(issues.join("；"));
 
   // 2. 正文转换（R2 已配置时，先把 ![[附件]] 上传并回填外链）
-  const noteText = await ctx.app.vault.read(file);
   const r2cfg = r2Config(ctx.settings);
   const uploadWarns: string[] = [];
   let upKeys: string[] = [];
-  const rawBody = stripFrontmatter(noteText);
   const rawLen = bodyLength(rawBody);
   // 长文 + lock：详情页 /chronicle/ 暂不支持解密，会明文渲染正文——先按原始正文拦一次
   if (form.kind === "moments" && hasLock && rawLen > LONG_BODY_LIMIT) {
@@ -218,7 +228,8 @@ export async function publishNote(
       `正文 ${rawLen} 字，超过长文阈值 ${LONG_BODY_LIMIT}：动态流会显示入口卡并跳转独立详情页 /chronicle/，而详情页暂不支持 lock 加密，正文会明文公开。请缩短正文，或先移除 lock。`,
     );
   }
-  let body = rawBody;
+  // 文章正文开头的 # 标题是页面标题的副本，发布时移除，避免站点上出现两个标题
+  let body = leadingH1 ? leadingH1.body : rawBody;
   if (r2cfg) {
     const up = await uploadNoteEmbeds(ctx, r2cfg, file, body);
     body = up.body;
@@ -255,17 +266,31 @@ export async function publishNote(
     if ((await ctx.client.getSha(path)) !== null) path = `${base}-${hhmm()}.mdx`;
   }
 
-  // 更换路径（slug 更名 / 集合切换）时，若远端已有同路径文件则需确认
-  if (oldPath && oldPath !== path && (await ctx.client.getSha(path)) !== null) {
-    const ok = await confirm(
-      `远端已存在 ${path}。若这是同一篇换了个 slug，继续会覆盖它；若属于别的文章，请换个 slug。覆盖？`,
-    );
-    if (!ok) throw new Error("已取消：不覆盖远端已有文件");
+  // 远端冲突检查：新建/改名撞路径，以及更新时远端已被其他端（本地 push、Pages CMS）改过
+  const rawFm = ctx.app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
+  const baseHash = typeof rawFm?.[BLOG_HASH_PROP] === "string" ? (rawFm[BLOG_HASH_PROP] as string) : undefined;
+  const remoteExisting = await ctx.client.getContent(path);
+  if (remoteExisting) {
+    if (oldPath !== path) {
+      const ok = await confirm(
+        `远端已存在 ${path}。${oldPath ? "若这是同一篇换了个 slug，继续会覆盖它；" : "该路径属于另一篇内容；"}若属于别的文章，请换个 slug。覆盖？`,
+      );
+      if (!ok) throw new Error("已取消：不覆盖远端已有文件");
+    } else {
+      const remoteHash = await sha256Hex(remoteExisting.text);
+      if (!baseHash || remoteHash !== baseHash) {
+        const detail = baseHash
+          ? `远端 ${path} 在你上次同步/发布后被其他端修改过（例如本地仓库 push 或 Pages CMS）。继续发布将覆盖这些修改；建议先运行「同步博客内容（拉取远端）」。`
+          : `本地笔记缺少上次同步/发布的指纹（旧版本笔记），无法确认远端 ${path} 是否被其他端修改过。继续发布将直接覆盖远端文件。`;
+        const ok = await confirm(`${detail}\n仍要覆盖？`);
+        if (!ok) throw new Error("已取消：不覆盖远端修改");
+      }
+    }
   }
 
   // 4. 组装 mdx（全部字段以面板确认值为准）
   const fmProps: NoteProps = {
-    title: form.title.trim() || undefined,
+    title: effectiveTitle || undefined,
     date: form.date,
     excerpt: form.excerpt.trim() || undefined,
     slug: form.kind === "posts" ? form.slug : undefined,
@@ -284,7 +309,7 @@ export async function publishNote(
     graphEnabled: form.graphEnabled ? undefined : false,
     graphLinks: form.graphLinks,
   };
-  const title = displayTitle(form);
+  const title = displayTitle({ ...form, title: effectiveTitle });
   const label = form.kind === "posts" ? "文章" : "动态";
   const isUpdate = oldPath === path;
   const message = `docs: ${isUpdate ? "更新" : "发布"}${label}《${title}》（via Snark Blog CMS）`;
@@ -318,13 +343,13 @@ export async function publishNote(
       delete fm.excerpt;
       delete fm.featured;
       delete fm.dropCap;
-      if (form.title.trim()) fm.title = form.title.trim();
+      if (effectiveTitle) fm.title = effectiveTitle;
       else delete fm.title;
     } else {
       delete fm.type;
       delete fm["lock-question"];
       delete fm["lock-answer"];
-      if (form.title.trim()) fm.title = form.title.trim();
+      if (effectiveTitle) fm.title = effectiveTitle;
       if (form.slug) fm.slug = form.slug;
       if (form.excerpt.trim()) fm.excerpt = form.excerpt.trim();
       if (form.featured) fm.featured = true;
@@ -358,8 +383,12 @@ export async function publishNote(
       fm[BLOG_IMAGES_PROP] = [...new Set([...prev, ...upKeys])];
     }
   });
+  await stampNoteHash(ctx.app, file);
 
   const warnings = [...uploadWarns, ...conv.warnings];
+  if (leadingH1 && leadingH1.title !== effectiveTitle) {
+    warnings.push(`正文开头的 H1「${leadingH1.title}」已从发布内容移除（页面标题使用「${title}」）`);
+  }
   return {
     path,
     created: result.created,
@@ -474,6 +503,7 @@ export async function setDraft(
     fm.draft = draft;
     fm[BLOG_HASH_PROP] = nextHash;
   });
+  await stampNoteHash(ctx.app, file);
   successNotice(draft ? `《${title}》已转草稿` : `《${title}》已取消草稿`);
 }
 
@@ -503,6 +533,8 @@ export async function deleteRemote(ctx: PublishContext, file: TFile, confirm: Co
   await ctx.client.deleteFile(props.blogPath, `docs: 移除${label}《${title}》（via Snark Blog CMS）`, confirm);
   await ctx.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
     delete fm[BLOG_PATH_PROP];
+    delete fm[BLOG_HASH_PROP];
+    delete fm[BLOG_NOTE_HASH_PROP];
   });
   successNotice(`已删除远端 ${props.blogPath}（本地笔记保留）`);
 

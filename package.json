@@ -10,7 +10,9 @@
     "postbuild": "pagefind --site dist && node scripts/prune-pagefind.mjs",
     "preview": "astro preview",
     "check": "astro check",
-    "sync:music": "node scripts/sync-netease.mjs"
+    "sync:music": "node scripts/sync-netease.mjs",
+    "plugin:build": "npm --prefix obsidian-plugin run build",
+    "plugin:install": "npm --prefix obsidian-plugin run build && node scripts/install-obsidian-plugin.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.2.6",

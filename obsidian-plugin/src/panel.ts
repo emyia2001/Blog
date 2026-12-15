@@ -18,6 +18,7 @@ import {
   kindFromVaultPath,
   momentAnchor,
   momentWebPath,
+  splitLeadingH1,
   successNotice,
   todayISO,
 } from "./utils";
@@ -332,12 +333,26 @@ export class PublishView extends ItemView {
 
     this.refreshKindFields();
 
-    // 摘要为空时预填正文首段（仅文章）
+    // 文章：标题缺失或仍是文件名时取正文开头 H1；摘要为空时预填正文首段
     if (this.form.kind === "posts") {
-      void this.app.vault.read(this.targetFile).then((text) => {
-        if (!this.excerptArea.value.trim()) {
-          this.excerptArea.value = firstParagraph(stripFrontmatter(text));
-          this.form!.excerpt = this.excerptArea.value;
+      const form = this.form;
+      const file = this.targetFile;
+      void this.app.vault.read(file).then((text) => {
+        if (this.form !== form) return;
+        const body = stripFrontmatter(text);
+        if (form.kind === "posts") {
+          const h1 = splitLeadingH1(body);
+          const currentTitle = form.title.trim();
+          if (h1 && (!currentTitle || currentTitle === file.basename)) {
+            form.title = h1.title;
+            const titleInput = this.titleField?.querySelector("input") as HTMLInputElement | null;
+            if (titleInput) titleInput.value = h1.title;
+            this.targetEl?.setText(`发布目标：《${h1.title}》`);
+          }
+          if (!this.excerptArea.value.trim()) {
+            this.excerptArea.value = firstParagraph(body);
+            form.excerpt = this.excerptArea.value;
+          }
         }
       });
     }

@@ -14,6 +14,10 @@ export interface SnarkSettings {
   siteUrl: string;
   /** 「同步博客内容」抓取远端文件放进 vault 的文件夹（空 = vault 根目录） */
   syncFolder: string;
+  /** 启动/回到窗口时自动检查并拉取远端内容更新（仅安全的远端改动） */
+  autoSyncRemote: boolean;
+  /** 上次检查到的远端分支 HEAD（内部缓存，用来减少无谓的内容拉取） */
+  lastRemoteSha: string;
   /** R2 直传（S3 兼容）：粘贴/拖入图片自动上传并回填外链；任一项为空即停用 */
   r2AccessKey: string;
   r2SecretKey: string;
@@ -37,6 +41,8 @@ export const DEFAULT_SETTINGS: SnarkSettings = {
   friendsPath: "src/data/friends.json",
   siteUrl: "https://snarkm.com",
   syncFolder: "博客",
+  autoSyncRemote: true,
+  lastRemoteSha: "",
   r2AccessKey: "",
   r2SecretKey: "",
   r2AccountId: "",
@@ -125,6 +131,16 @@ export class SnarkSettingTab extends PluginSettingTab {
       .setName("同步文件夹")
       .setDesc("「同步博客内容」抓取的根文件夹（空 = 根目录）；其下分为 文章/ 与动态目录（优先沿用已有的 动态/ 或旧版 纪事/，都没有时新建 动态/）")
       .addText((t) => t.setValue(s.syncFolder).onChange((v) => { s.syncFolder = v.trim().replace(/^\/+|\/+$/g, ""); save(); }));
+
+    new Setting(containerEl)
+      .setName("自动检查远端更新")
+      .setDesc("启动 Obsidian 或窗口重新获得焦点时（最多每 2 分钟一次），检查 GitHub 上 posts/moments 的内容：远端有更新且本地笔记未改动时自动下载；本地也有改动（或旧笔记缺少指纹）时保留本地，并在通知中提示你手动处理。首次启用后，旧笔记需手动同步一次来建立本地指纹。")
+      .addToggle((t) =>
+        t.setValue(s.autoSyncRemote).onChange((v) => {
+          s.autoSyncRemote = v;
+          save();
+        }),
+      );
 
     // ---- 图片直传 R2 ----
     containerEl.createEl("h4", { text: "图片直传 R2（粘贴/拖入即上传）" });
