@@ -6,6 +6,7 @@ import icon from "astro-icon";
 import { editorialLight } from "./src/utils/editorialShikiTheme";
 import { rehypeCodeBlock } from "./src/utils/rehype-code-block";
 import { rehypeImageAttrs } from "./src/utils/rehype-image-attrs";
+import { rehypeTableWrap } from "./src/utils/rehype-table-wrap";
 import { SITE_URL } from "./src/consts";
 
 // https://astro.build/config
@@ -29,7 +30,7 @@ export default defineConfig({
     shikiConfig: {
       theme: editorialLight,
     },
-    rehypePlugins: [rehypeCodeBlock, rehypeImageAttrs],
+    rehypePlugins: [rehypeCodeBlock, rehypeImageAttrs, rehypeTableWrap],
   },
   vite: {
     plugins: [tailwindcss()],

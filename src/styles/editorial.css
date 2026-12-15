@@ -759,6 +759,52 @@ button.page-head__aside:focus-visible {
   margin-bottom: 0.5em;
 }
 
+/* --- Tables ---
+   Markdown 表格由 rehype-table-wrap 包一层 .table-wrap 负责窄屏横向滚动；
+   这里给出期刊风的表头色与行列分隔，避免裸表格的单元格挤成一团。 */
+.prose .table-wrap {
+  margin: 1.75em 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--color-ed-rule);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose thead {
+  background: rgba(166, 58, 43, 0.06);
+}
+
+.prose th,
+.prose td {
+  padding: 0.6rem 0.85rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-ed-hairline);
+}
+
+.prose th {
+  color: var(--color-ed-fg);
+  font-weight: 600;
+  white-space: nowrap;
+  border-bottom-color: var(--color-ed-rule-strong);
+}
+
+.prose tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.prose tbody tr:nth-child(even) {
+  background: rgba(28, 28, 28, 0.02);
+}
+
 /* --- 首页报头进场编排：标题逐字擦除见 .char-reveal，其余元素 .ed-in 交错上浮 --- */
 .ed-in {
   opacity: 0;
@@ -1157,7 +1203,7 @@ html.nav-fast .js .mask-reveal > * {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-ed-subtle);
+  color: var(--color-ed-muted);
   cursor: pointer;
   transition: color 200ms ease;
 }
@@ -1195,7 +1241,7 @@ html.nav-fast .js .mask-reveal > * {
   transform: rotate(-90deg);
 }
 .toc-link {
-  color: var(--color-ed-muted);
+  color: var(--color-ed-fg);
   border-left: 2px solid transparent;
   /* 行高 19px + 上下 3px → 命中区 25px，满足 24px 最小触控目标 */
   padding: 0.1875rem 0 0.1875rem 0.5rem;
@@ -1204,11 +1250,11 @@ html.nav-fast .js .mask-reveal > * {
     border-color 200ms ease;
 }
 .toc-link:hover {
-  color: var(--color-ed-fg);
+  color: var(--color-ed-accent);
 }
 .toc-link.toc-active {
-  color: var(--color-ed-fg);
-  border-left-color: var(--color-ed-fg);
+  color: var(--color-ed-accent);
+  border-left-color: var(--color-ed-accent);
 }
 /* 多级目录：嵌套列表缩进 + 竖向引导线 */
 .toc-list .toc-list {
@@ -1219,14 +1265,14 @@ html.nav-fast .js .mask-reveal > * {
 }
 .toc-link--sub {
   font-size: 0.85rem;
-  color: var(--color-ed-subtle);
+  color: var(--color-ed-muted);
 }
 .toc-link--sub:hover {
-  color: var(--color-ed-fg);
+  color: var(--color-ed-accent);
 }
 /* 祖先项（当前小节所属的上级标题）保持可见高亮 */
 .toc-link.toc-active-ancestor {
-  color: var(--color-ed-muted);
+  color: var(--color-ed-fg);
   border-left-color: rgba(166, 58, 43, 0.35);
 }
 

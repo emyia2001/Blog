@@ -67,7 +67,7 @@ src/
 │                          / contributions.ts（GitHub 热力图取数）/ steam.ts（Steam 游戏库取数，含本地快照兜底）
 │                          / graphSnake.ts（归档页书虫彩蛋）
 │                          / editorialShikiTheme.ts
-│                          / rehype-code-block.ts / rehype-image-attrs.ts
+│                          / rehype-code-block.ts / rehype-image-attrs.ts / rehype-table-wrap.ts
 ├── worker.ts              API Worker（/api/bark 友链申请推送、/api/likes 点赞聚合；其余透传 ASSETS）
 public/                    fonts/（本地 woff2）、images/（头像/OG 图）、_headers（响应头，Workers 静态资源同样读取）
 scripts/                   gen-cover-variants.mjs（封面派生图）、prune-pagefind.mjs（产物裁剪）
