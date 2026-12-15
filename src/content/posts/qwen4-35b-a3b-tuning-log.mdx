@@ -1,0 +1,253 @@
+---
+title: "qwen4-35b-a3b-tuning-log"
+date: 2026-12-15
+excerpt: "最近 Qwen4-35B-A3B 挺火的，本地门槛低、效果不错，生成速度也能追上云端 API。正好 krea2 玩腻了，好哥们又给我的 PVE 赞助了一根 16GB 内存条，凑够 …"
+slug: "qwen4-35b-a3b-tuning-log"
+tags:
+  - "PVE"
+  - "Qwen"
+  - "本地模型"
+draft: false
+---
+
+# 12GB 显存跑 Qwen4-35B-A3B：从 16 到 41.6 tok/s，再上 128K + 视觉
+
+最近 Qwen4-35B-A3B 挺火的，本地门槛低、效果不错，生成速度也能追上云端 API。正好 krea2 玩腻了，好哥们又给我的 PVE 赞助了一根 16GB 内存条，凑够 32GiB 给虚拟机用，干脆折腾一把。
+
+* **硬件**：RTX A3000 Laptop 12GB / 4 vCPU / 32GiB RAM（PVE 分配，系统内可见约 30.3GiB）/ Ubuntu
+* **模型**：Qwen4-35B-A3B abliterated，`UD-IQ2_XS`（24.5GB）
+* **速度最优配置（64K 纯文本）**：短上下文 41.6 tok/s，63K 上下文 38.3 tok/s
+* **最终日用配置（128K + 视觉）**：短上下文 40.35 tok/s，127K prompt 实测通过，显存余量约 100 MiB
+
+---
+
+## 省流（TL;DR）
+
+同一台机子、同一个模型，纯调运行时参数，64K 下的生成速度就从 16.2 tok/s 拉到了 41.6 tok/s（+157%），63K 长上下文从 15.8 拉到 38.3 tok/s。
+
+不过我现在虚拟机上常驻的不是这套纯拼速度的 64K 配置，而是更适合跑 Agent 的 **128K 上下文 + 视觉**。用同一套 600-token 基准复测，纯生成 40.35 tok/s（散文 38.9 tok/s），比 64K 极限配置只慢了约 3%，但换来了翻倍的上下文和识图能力。
+
+如果只求快，换成 Strata 引擎还能更快，但画质/智商掉得有点狠，连鹈鹕测试都过不了；目前这套 `llama.cpp` 方案的鹈鹕测试还能正常看。
+
+**核心改动就 5 件事：**
+1. **改 VM CPU 类型**：从 `qemu64` 换成 `x86-64-v3` 或 `host`，打开 AVX2/FMA（最简单，提升也最大）。
+2. **分层卸载 MoE 专家**：用 `--n-cpu-moe` 控制放 CPU 上的层数，64K 用 5 层，128K 用 6 层。
+3. **KV Cache 量化**：全用 `q4_0`。这代模型是 SSM + 全注意力混合架构，64K 扩到 128K 的 KV 增量估算只有 90–360 MiB。
+4. **关掉思考历史保留**：加 `--no-reasoning-preserve`，避免每轮思维链永久占坑；客户端的 `contextWindow` 也要同步改到 `131072`。
+5. **视觉丢给 CPU**：加载 `mmproj-BF16.gguf`，加 `--no-mmproj-offload` 不占显存。
+
+**最终启动命令：**
+
+```bash
+DIR=~/models/qwen4-35b-a3b-iq2_xs
+
+llama-server \
+  -m "$DIR/Qwen4-35B-A3B-abliterated-UD-IQ2_XS-00001-of-00002.gguf" \
+  --mmproj "$DIR/mmproj-BF16.gguf" \
+  --no-mmproj-offload \
+  --n-cpu-moe 6 -ngl 99 \
+  -c 131072 \
+  -ctk q4_0 -ctv q4_0 \
+  -t 4 -np 1 \
+  --flash-attn on --jinja \
+  --no-reasoning-preserve \
+  --cache-reuse 512 \
+  --host 0.0.0.0 --port 8080 \
+  --alias qwen4-35b-a3b-uncensored
+```
+
+---
+
+## 1. 起点：16 tok/s，GPU 在摸鱼
+
+测试环境是一台 KVM 虚拟机：
+
+| 项目 | 配置 |
+| :--- | :--- |
+| GPU | NVIDIA RTX A3000 Laptop（12GB） |
+| CPU | 4 vCPU，初始为 QEMU 默认 `qemu64`（无 AVX/AVX2） |
+| 内存 | PVE 分配 32GiB，guest 可见约 30.3GiB |
+| 系统 | Ubuntu，磁盘 145GB |
+
+模型用的 SC117 的 Qwen4-35B-A3B abliterated，Unsloth Dynamic `UD-IQ2_XS` 量化：
+* 总参数 56.4B（35B 语言 + 20B PLE/ngram 表 + 视觉/MTP），每 token 激活约 3B
+* 2.3125 bpw，两个分片共 24.5GB，原生支持 1M 上下文
+* 通过 OpenAI 兼容 API 提供服务，别名 `qwen4-35b-a3b-uncensored`
+
+最初的启动参数比较保守：
+
+```bash
+--n-cpu-moe 8 -ngl 99 -c 65536 -ctk q8_0 -ctv q8_0 -t 4 -np 1 --flash-attn on --jinja
+```
+
+跑出来的成绩很一般：短上下文 16.2 tok/s，44K 上下文 15.8 tok/s，prefill 约 950 tok/s。
+
+看了一眼 `nvidia-smi`，生成时 GPU 利用率只有 18–35%，功耗 28W，频率 1485MHz——GPU 大部分时间都在干等。原因很直接：`--n-cpu-moe 8` 把前 8 层 MoE 专家扔给了 CPU，4 个连 AVX2 都没有的 vCPU 每吐一个 token 都要串行硬算，直接把 GPU 拖死了。
+
+---
+
+## 2. 测试基准
+
+为了数据能对齐，固定了两套测试：
+* **短上下文**：600 token 的“从 1 数到 500”，`temperature=0.2`，关闭 thinking。
+* **长上下文**：约 63,661 token 的英文长文 + 一个短问题，分别记 prefill 和生成速度。
+
+每档配置重启后测 1–2 次取稳定值。文中提到的生成速度均为 `llama.cpp` timings 里的 `predicted_per_second`（纯生成阶段，不含 prefill）。如果算 161-token 这种极短请求的端到端壁钟吞吐，算上 prefill 开销大概在 32.9 tok/s，会明显低于稳态速度。
+
+---
+
+## 3. 64K 调优：把显存抠到极限
+
+先在 64K 阶段摸底，逐步把 CPU 专家层往 GPU 挪，同时把 KV 从 `q8_0` 降到 `q4_0`：
+
+| 配置 | 上下文 | KV | 短上下文 | 63K 生成 | 63K prefill | 显存余量 | 备注 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| ncmoe 8 | 65K | q8 | 16.2 | 15.8 @44K | ~950 @24K | 1.1 GB | 初始配置 |
+| ncmoe 6 | 32K | q8 | 19.5 | — | — | 1.2 GB | |
+| ncmoe 4 | 32K | q4 | 25.2 | — | — | 0.9 GB | |
+| ncmoe 3 | 32K | q4 | 26.4–28.7 | — | — | 0.7 GB | |
+| ncmoe 2 | 32K | q4 | 32.3–32.5 | — | — | 0.45 GB | ncmoe 1 直接 CUDA OOM |
+| ncmoe 3 | 65K | q4 | 27.2–28.7 | — | — | 0.39 GB | 42K prompt 触发 CUDA graph OOM |
+| ncmoe 4 | 65K | q4 | 24.8 | 24.9 | ~1050 | 0.62 GB | 42K/63K 稳定 |
+| ncmoe 4 + AVX2 | 65K | q4 | 43.65 | 38.75 | ~1041 | 0.62 GB | |
+| **ncmoe 5 + AVX2** | **65K** | **q4** | **41.6** | **38.3** | **~1070** | **0.85 GB** | **64K 阶段最稳妥** |
+
+摸出来的规律很清晰：
+* **每少一层 CPU 专家，快 2–3 tok/s**：从 8 层降到 2 层，短上下文直接翻倍（16 → 32.5）。但 12GB 显存是硬上限，`ncmoe 1` 只差一层（约 230MB）也塞不下。
+* **长上下文必须留够余量**：65K 下 `ncmoe 3` 只剩 387MB，跑到 42K prompt 时会在 CUDA graph 实例化阶段直接 OOM 崩掉。所以 64K 阶段最终定在 `ncmoe 5`（留 845MB 余量）。
+* **KV 换 `q4_0` 很划算**：每 32K 省出约 200MB，刚好够多塞 1–2 层专家，代价只是长文本细节召回略微下降。
+
+---
+
+## 4. AVX2：最省事的一次暴涨
+
+QEMU 默认的 `qemu64` 只暴露到 SSE4.2，把宿主机的 AVX/AVX2/FMA 全藏起来了。在 PVE 里把处理器类型改成 `x86-64-v3`（或 `host`），关机重启即可：
+
+```bash
+grep -m1 -o avx2 /proc/cpuinfo   # 输出 avx2 即生效
+```
+
+`llama.cpp` 官方包自带 `haswell`/`skylakex` 等 AVX2 内核，不用重新编译。同样是 `ncmoe 4`：
+* 无 AVX2：25.2 tok/s
+* 开 AVX2：**43.65 tok/s（+73%）**
+
+CPU 专家层不再严重拖后腿，GPU 的等待时间大幅缩短。（前提是宿主机 CPU 本身支持 AVX2。）
+
+---
+
+## 5. 上 128K 上下文 + 视觉
+
+64K 跑 41.6 tok/s 看着挺爽，但真用来跑 Agent 时还是很快吃满，动不动就触发客户端压缩。干脆不换模型，靠腾挪显存把上下文拉到 128K，顺手把视觉也加上。
+
+### 5.1 为什么 64K 老触发压缩？
+
+查下来有三个原因，外加一个客户端 Bug：
+1. **客户端写死了 64K**：ZCode 的 provider 配置里 `contextWindow: 65536` 才是触发压缩的直接阈值。只改服务端 `-c` 没用，客户端照样按 64K 切。
+2. **默认保留思维链，上下文消耗翻倍**：GGUF 内嵌的 chat template 默认 `reasoning_effort='high'` 且 `preserve_thinking=true`，启动日志里其实有提示：
+   ```text
+   chat template supports preserving reasoning, it is enabled by default
+   (may use more tokens, disable via --no-reasoning-preserve)
+   ```
+   每轮思考全留在历史里，跑 Agent 没几轮就爆了。服务端直接加 `--no-reasoning-preserve` 关掉。
+3. **64K 对 Agent 本身偏紧**：扣掉系统提示词和历史对话，工具返回和文件内容动辄几 K token，余量本来就不宽裕。
+
+**顺手修的 Bug**：在 ZCode 里把 reasoning 设成 `disabled` 会直接报 500：
+
+```text
+Error: Jinja Exception: Unexpected reasoning effort none.
+Supported efforts are xhigh, high, low and off.
+```
+
+ZCode 把 `disabled` 映射成了 `"none"`，而模板只认 `"off"`。把映射表里的 `"none"` 改成 `"off"`（或者别选这个档位）就行。
+
+### 5.2 128K 为什么塞得下？
+
+这代 `qwen4exp` 不是纯 Transformer，而是混合架构：
+
+| 元数据 | 值 | 含义 |
+| :--- | :--- | :--- |
+| `block_count` | 41（blk.40 是 MTP，服务端忽略） | 有效 40 层 |
+| `attention.recurrent_layers` | 30 层 SSM/递归 + 10 层全注意力 | 大部分层不随上下文增长占 KV |
+| `attention.compress_ratios` | 注意力层 4x KV 压缩 | KV 更省 |
+| `attention.head_count_kv / key_length` | 2 heads / 256 | GQA 很窄 |
+| `context_length` | 1048576 | 原生 1M |
+| `attention.indexer.top_k` | 2048 | 稀疏注意力索引器 |
+| PLE 嵌入表 | 11.82 GiB | 经 mmap 留在内存，不占显存 |
+
+只有 10 层全注意力层需要随上下文增长的 KV，按元数据估算：
+
+| 上下文 | KV（无 4x 压缩） | KV（4x 压缩生效） | 相对 64K 增量 |
+| :--- | :--- | :--- | :--- |
+| 64K | 360 MiB | 90 MiB | — |
+| 128K | 720 MiB | 180 MiB | +90 ~ +360 MiB |
+| 256K | 1.41 GiB | 360 MiB | +270 ~ +1080 MiB |
+
+机器上只有二进制没源码，没法直接确认 `compress_ratios=4` 是否完全生效，但 128K 实跑通过，说明 KV 开销确实不大。
+
+真正卡脖子的是**显存账**：
+* 总张量约 22.67 GiB，其中 11.82 GiB 的 PLE 嵌入表通过 mmap 留在内存，GPU 常驻权重约 9.2 GiB。
+* 首次开 128K 用 `--n-cpu-moe 5` 直接 OOM——不是 KV 装不下，而是 compute buffer 要吃约 420 MiB，加上 KV 增量超过了当时剩余的 462 MiB。把专家层加到 6 层（多腾出约 234 MiB）才顺利启动。
+* 256K 没试，12GB 显存下再加 `--n-cpu-moe` 速度就不好看了。
+
+### 5.3 实测与瓶颈
+
+128K 阶段新增参数：`--n-cpu-moe 6 -c 131072 --no-reasoning-preserve --cache-reuse 512`。
+
+几个核验结果：
+* **长上下文通过**：57K / 114K / 127K token 累加测试连续通过，无 OOM。按增量算，纯文本 prefill 约 900–1250 tok/s（114K→127K 新增 12.7K token 耗时 14.2 秒）。
+* **速度几乎没掉**：600-token 基准 40.35 tok/s，散文 38.9 tok/s，比 64K 速度配置只差约 3%。
+* **reasoning 保留已关**：带/不带 reasoning 的请求，`prompt_tokens` 都是 45。
+* **一个小坑**：启动日志提示 `cache_reuse is not supported by multimodal, it will be disabled`，所以加载 `mmproj` 后 `--cache-reuse 512` 实际不生效。
+* **硬件瓶颈**：4 vCPU 下，纯文本 prefill 时 GPU 跑满 100%（7.6K prompt 约 1,250 tok/s），瓶颈在 GPU；生成时 GPU 利用率约 63%，CPU 合计约 57%（单核满载、其余约 40%），瓶颈卡在 CPU 6 层专家和 GPU 同步上。
+* **额外测试**：启动日志建议过 `--load-mode none`，实测 40.88 / 40.15 tok/s，1–3% 属于测试波动，就没留。给 VM 多加 2 个 vCPU 对 prefill 没用、对生成收益也很小，继续保持 4 vCPU。
+
+客户端同步改完重启即可：
+* **ZCode**：`contextWindow` 改 `131072`，`inputFormat.supportsImage` 改 `true`，reasoning `"none"` 改 `"off"`。
+* **DSH**：补上 `contextWindow: 131072`，声明 `input: [text, image]`。
+
+### 5.4 把视觉丢给 CPU
+
+模型仓库自带 `mmproj-BF16.gguf`（861 MiB）。因为显存只剩约 100 MiB（实测占用 11811 / 12288 MiB），直接加 `--no-mmproj-offload` 让视觉编码器跑在 CPU 上，内存还有 25 GiB 可用，完全不慌。
+
+* `/props` 返回 `{'vision': True, 'video': True, 'audio': False}`，`n_ctx` 保持 131072。
+* 测试小图约 5.5 秒返回，准确认出了图里的红色圆形、蓝色方块和数字 42。
+* 缺点是 CPU 编码耗时随图像 token 增长，大图会明显变慢。偶尔看图够用，高频看图还是得腾显存把 `mmproj` 放回 GPU。
+
+### 5.5 两套配置对比
+
+| 项目 | 64K 速度优先 | 128K + 视觉（当前日用） |
+| :--- | :--- | :--- |
+| 上下文 | 65,536 | 131,072 |
+| 核心参数 | `--n-cpu-moe 5 -c 65536`，无 mmproj | `--n-cpu-moe 6 -c 131072` + `--no-reasoning-preserve` + CPU mmproj |
+| 短上下文生成 | 41.6 tok/s | 40.35 tok/s（散文 38.9 tok/s） |
+| 长上下文实测 | 63K 生成 38.3 tok/s | 57K / 114K / 127K prompt 通过 |
+| 视觉输入 | 不支持 | 支持（输出仍为文本） |
+| 显存余量 | ~845 MiB | ~100 MiB |
+| 适合场景 | 纯拼生成速度 | Agent、长文、偶尔看图 |
+
+---
+
+## 6. 其他尝试：Strata（0.2.30）
+
+在 64K 阶段顺手测了 `Niko1221/Strata`——主打专家粒度缓存 + CPU/GPU 并发，专门针对“MoE 显存装不下”的场景。测了官方 Compact 包和 SC117 的 abliterated 移植包：
+
+| 模型包 | 短上下文 | 63K 生成 | 63K prefill | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| 官方 Compact（QAT） | 78.2 | 45.9–47.1 | 756 | 靠 MTP 命中飙到近 1.9 倍速，但有审查；与原版 next-token 一致率 89.3% |
+| SC117 abliterated Compact | 46.4 | 41.6 | 1501 | 无审查；v1.2 tensor-transplant，MTP 基本失效，但 prefill 快 44% |
+
+两边工具调用和 OpenAI/Anthropic API 都正常，但一跑 **SVG 鹈鹕骑车测试**（同一套中文提示词），质量差距就出来了：
+
+| 后端 | 输出量 | 动画效果 |
+| :--- | :--- | :--- |
+| Strata 官方 Compact | 1,874 token / 3.8KB | CSS keyframes，干净但简陋，鹈鹕像鸭子，车架就一根斜线 |
+| Strata abliterated | 1,468 token / 3.2KB | SMIL ×6，卡通圆团鸟 + 红车架，没脖子 |
+| **llama.cpp（当前配置）** | **3,826 token / 7.7KB** | **CSS keyframes ×3，长脖子鹈鹕、完整车架/车座/车把、草地和太阳，细节最好** |
+
+---
+
+## 7. 小结
+
+* **12GB 显存 + 32GiB 内存跑 24.5GB 的 Qwen4-35B-A3B**，`llama.cpp` + 分层 MoE 卸载目前最稳。开 AVX2、压低 CPU 专家层、换 `q4_0` KV 这三板斧，直接把速度从 16.2 拉到了 41.6 tok/s。
+* **跑 Agent 别只盯着 `-c`**：混合架构让 128K 的 KV 成本低了不少，但客户端的 `contextWindow` 和 `--no-reasoning-preserve` 必须一起配齐，否则照样频繁压缩。
+* **取舍很明确**：要极限速度且不介意审查，选 Strata 官方 Compact（78 tok/s）；要质量和无审查，留在 `llama.cpp` + `IQ2_XS`，牺牲 3% 速度换 128K + CPU 视觉非常划算。再往上（256K 甚至 1M），12GB 显存就真无能为力了，只能加卡或换模型。
