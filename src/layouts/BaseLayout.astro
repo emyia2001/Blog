@@ -95,13 +95,6 @@ if (article) {
     <!-- Font preload -->
     <link
       rel="preload"
-      href="/fonts/playfair-display-400.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
       href="/fonts/source-sans-3-400.woff2"
       as="font"
       type="font/woff2"
@@ -143,14 +136,6 @@ if (article) {
       <script is:inline type="application/ld+json" set:html={JSON.stringify(item)} />
     ))}
 
-    <!-- 中文衬线字体声明（约 214KB / 202 个 @font-face）不进阻塞样式表：
-         由下面的脚本在建好 DOM 后再插入，首屏不被字体声明拖住；
-         字体到货由 font-display: swap 接管，JS 关闭时走 <noscript> 里的常规 link。 -->
-    <noscript>
-      <link rel="stylesheet" href="/fonts/noto-serif-sc/400.css" />
-      <link rel="stylesheet" href="/fonts/noto-serif-sc/700.css" />
-    </noscript>
-
     <ClientRouter />
 
     <!-- Cloudflare Web Analytics：无 cookie、约 1KB；ViewTransitions 换页时
@@ -180,18 +165,6 @@ if (article) {
     <Footer />
     <BackToTop />
     <script>
-      // 中文衬线字体的分片 CSS 延后加载（约 214KB）：放进阻塞样式表会把首屏拖慢，
-      // 这里在 DOM 就绪后追加，浏览器按正常优先级抓取。
-      for (const href of [
-        "/fonts/noto-serif-sc/400.css",
-        "/fonts/noto-serif-sc/700.css",
-      ]) {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = href;
-        document.head.appendChild(link);
-      }
-
       // One-click copy for code blocks (.code-block__copy is server-rendered by
       // the rehype plugin). Delegated so it survives View Transitions.
       document.addEventListener("click", async (e) => {

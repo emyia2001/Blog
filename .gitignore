@@ -2,7 +2,6 @@ dist/
 .astro/
 node_modules/
 .omo/
-public/fonts/noto-serif-sc/
 .env
 .env.*
 .playwright-mcp/

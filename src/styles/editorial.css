@@ -19,8 +19,10 @@
   --color-ed-rule-strong: rgba(28, 28, 28, 0.7);
   /* 元信息里的 · 分隔点：0.1 等于没有，0.3 才读得出「这里是分隔」 */
   --color-ed-sep: rgba(28, 28, 28, 0.4);
-  --font-serif: 'Playfair Display', 'Noto Serif SC', 'Noto Serif CJK SC', ui-serif, Georgia, serif;
+  /* 标题与正文统一用无衬线（纯文本）字体；`--font-serif` 保留为同名令牌，
+     让散落在组件里的 `font-serif` 工具类跟随正文无衬线栈。 */
   --font-sans: 'Source Sans 3', 'PingFang SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Sans 3', 'PingFang SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
 }
 
 /* 动效令牌：全站共用一条 expo-out，进入类动画统一 560ms */
@@ -531,8 +533,10 @@ button.page-head__aside:focus-visible {
   font-size: 1.08em;
 }
 
-/* 期刊风正文分隔：三个菱形花饰，替代默认的孤线 */
+/* 期刊风正文分隔：居中短线，替代默认的整行孤线。
+   Tailwind preflight 的 hr 是 height:0，不恢复高度时 ::before 的短线会被压没。 */
 .prose hr {
+  height: auto;
   border: none;
   margin: 2.8em auto;
   text-align: center;
@@ -870,8 +874,12 @@ html.nav-loading .ed-loading__bar {
   50% { opacity: 0.9; }
 }
 
-/* --- Drop cap --- */
-.drop-cap::first-letter {  float: left;
+/* --- Drop cap ---
+   只作用于正文的第一个段落：:first-letter 挂在 .drop-cap 容器上时，
+   若正文以 # 标题开头（CMS 发布的长文常见），会取到标题首字，把标题首字
+   变成下沉大字。这里锁定容器直属的首个 <p>，并避免误伤引用/列表里的段落。 */
+.drop-cap > p:first-of-type::first-letter {
+  float: left;
   font-family: var(--font-serif);
   font-size: 3.4em;
   line-height: 0.85;
@@ -880,7 +888,7 @@ html.nav-loading .ed-loading__bar {
   color: var(--color-ed-accent);
 }
 
-.drop-cap p:first-of-type {
+.drop-cap > p:first-of-type {
   text-indent: 0;
 }
 

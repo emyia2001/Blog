@@ -26,7 +26,7 @@
 
 这是一个**编辑风 / 期刊风**主题，整体气质像一本排版讲究的纸质杂志：
 
-- **字体与色彩**：标题用衬线 `Playfair Display` + `Noto Serif SC`，正文用 `Source Sans 3`；纸张底色 `#F9F8F6`、墨色 `#1C1C1C`、点缀色砖红 `#A63A2B`。
+- **字体与色彩**：标题与正文统一用无衬线 `Source Sans 3` + 系统中文无衬线；纸张底色 `#F9F8F6`、墨色 `#1C1C1C`、点缀色砖红 `#A63A2B`。
 - **固定装饰框**：大屏下页面四周有一圈细线边框，顶部为砖红强调线；左侧竖排写着 `SNARK · EDITORIAL JOURNAL`。
 - **首页报头头条 + 双栏版面**：最新一篇以「本期头条」大字呈现（附 Vol 刊号与坚持天数），右侧独立栏承载关于卡（个人信息 + GitHub 贡献热力图）、纪事、标签——全程不依赖封面图维护。
 - **首字下沉（drop-cap）**：文章正文首段首字下沉，`dropCap: false` 可关闭。
@@ -94,7 +94,7 @@ src/
     └── contributions.ts    GitHub 贡献热力图取数（GraphQL/公开抓取）
 
 public/
-├── fonts/                 本地字体（Playfair / Source Sans 3 woff2、Noto Serif SC 分片）
+├── fonts/                 本地字体（Source Sans 3 woff2）
 ├── images/                头像、关系图谱图标、OG 分享图（og-default.png）、touch icon
 ├── _headers               Cloudflare Pages 响应头（安全头 + 静态资源长缓存）
 └── favicon.svg
@@ -180,12 +180,11 @@ npm run preview  # 预览构建结果（含搜索索引）
 ## 自定义要点
 
 - **站点信息**：`src/consts.ts` 里改 `SITE_NAME` / `SITE_DESCRIPTION` / `SITE_URL` / `SITE_AVATAR`（首页关于卡与图谱中心节点头像）/ `SITE_CREATED`（创站天数起点）/ `SITE_BGM`（默认背景音乐）。
-- **设计令牌**：`src/styles/editorial.css` 顶部的 `@theme` 集中定义了配色（`--color-ed-*`）与字体（`--font-serif` / `--font-sans`），改这里即可换肤。
+- **设计令牌**：`src/styles/editorial.css` 顶部的 `@theme` 集中定义了配色（`--color-ed-*`）与字体（`--font-sans`；`--font-serif` 保留为兼容令牌，现指向同一无衬线栈），改这里即可换肤。
 - **导航 / 社交**：导航项在 `src/components/Nav.astro`（首页/纪事/图谱/归档，无「关于」——个人信息并入首页右栏，随感与独立日记板块已移除、日记作为纪事的 diary 类型混排进纪事页时间线）；社交图标在首页右栏关于卡（`astro-icon` + mdi，见 `SITE_SOCIAL`）。
 - **评论**：`Giscus.astro` 默认指向 `emyia2001/comment` 仓库，换成自己的仓库需同步 `data-repo` / `data-repo-id` / `data-category-id`。
 
 ---
 
 © Snark — 随笔 · 技术 · 生活
-
 
