@@ -1312,7 +1312,8 @@ html.nav-fast .js .mask-reveal > * {
   font-family: var(--font-serif);
   font-weight: 400;
   transition: color 180ms ease;
-  font-size: clamp(2.25rem, 5.4vw, 4rem);
+  /* 报头标题比正文大，但不该压过整页；桌面端收在约 58px（根字号 18px） */
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
   line-height: 1.12;
   letter-spacing: -0.02em;
   margin-bottom: 1rem;
