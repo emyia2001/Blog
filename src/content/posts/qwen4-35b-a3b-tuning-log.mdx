@@ -1,5 +1,5 @@
 ---
-title: "qwen4-35b-a3b-tuning-log"
+title: "12GB 显存跑 Qwen4-35B-A3B：从 16 到 41.6 tok/s，再上 128K + 视觉"
 date: 2026-12-15
 excerpt: "最近 Qwen4-35B-A3B 挺火的，本地门槛低、效果不错，生成速度也能追上云端 API。正好 krea2 玩腻了，好哥们又给我的 PVE 赞助了一根 16GB 内存条，凑够 …"
 slug: "qwen4-35b-a3b-tuning-log"
@@ -10,8 +10,6 @@ tags:
 draft: false
 ---
 
-# 12GB 显存跑 Qwen4-35B-A3B：从 16 到 41.6 tok/s，再上 128K + 视觉
-
 最近 Qwen4-35B-A3B 挺火的，本地门槛低、效果不错，生成速度也能追上云端 API。正好 krea2 玩腻了，好哥们又给我的 PVE 赞助了一根 16GB 内存条，凑够 32GiB 给虚拟机用，干脆折腾一把。
 
 * **硬件**：RTX A3000 Laptop 12GB / 4 vCPU / 32GiB RAM（PVE 分配，系统内可见约 30.3GiB）/ Ubuntu
@@ -20,7 +18,6 @@ draft: false
 * **最终日用配置（128K + 视觉）**：短上下文 40.35 tok/s，127K prompt 实测通过，显存余量约 100 MiB
 
 ---
-
 ## 省流（TL;DR）
 
 同一台机子、同一个模型，纯调运行时参数，64K 下的生成速度就从 16.2 tok/s 拉到了 41.6 tok/s（+157%），63K 长上下文从 15.8 拉到 38.3 tok/s。
