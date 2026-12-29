@@ -82,11 +82,12 @@ const related = published
            与右侧目录之间留出行距；1024px 以下两栏堆叠时兜住行长并居中，避免平板
            横屏把正文拉成 55+ 字/行的长条。 -->
       <article class="min-w-0 order-2 mx-auto w-full max-w-[47rem] lg:order-1" data-pagefind-body>
-        <header class="mb-10">
-          <h1 id="article-top" class="article-title font-serif text-3xl md:text-5xl leading-tight text-[var(--color-ed-fg)]" data-char-wipe>
+        <header class="article-head mb-12">
+          <div class="article-head__rule" aria-hidden="true"></div>
+          <h1 id="article-top" class="article-title font-serif text-3xl md:text-5xl leading-tight font-semibold text-[var(--color-ed-green-deep)]" data-char-wipe>
             {title}
           </h1>
-          <div class="mt-4 flex items-center gap-3 text-xs text-[var(--color-ed-subtle)] ed-in" style="--d: 480ms">
+          <div class="mt-5 flex flex-wrap items-center gap-3 text-xs text-[var(--color-ed-subtle)] ed-in" style="--d: 480ms">
             <time datetime={date.toISOString()}>
               {date.toLocaleDateString("zh-CN", {
                 year: "numeric",
@@ -105,8 +106,8 @@ const related = published
           <Content />
         </div>
 
-        <div class="mt-16 pt-10 border-t-2 border-[var(--color-ed-rule-strong)]">
-          <h2 class="font-serif text-2xl text-[var(--color-ed-fg)] mb-6">评论</h2>
+        <div class="mt-16 pt-10 border-t-2 border-[var(--color-ed-green-line)]">
+          <h2 class="font-serif text-2xl font-semibold text-[var(--color-ed-green-deep)] mb-6">评论</h2>
           <Giscus />
         </div>
 
@@ -114,7 +115,7 @@ const related = published
 
         <!-- Tags (mobile only, at article end) -->
         {tags.length > 0 && (
-          <div class="mt-16 pt-10 border-t-2 border-[var(--color-ed-rule-strong)] lg:hidden">
+          <div class="mt-16 pt-10 border-t-2 border-[var(--color-ed-green-line)] lg:hidden">
             <h3 class="text-xs tracking-[0.05em] text-[var(--color-ed-subtle)] mb-4">
               标签
             </h3>
@@ -133,12 +134,12 @@ const related = published
       </article>
 
       <!-- Sidebar -->
-      <aside class="shrink-0 order-1 lg:order-2 flex flex-col lg:border-l-2 lg:border-[var(--color-ed-rule)] lg:pl-8">
-        <div class="lg:sticky lg:top-24 space-y-10">
+      <aside class="shrink-0 order-1 lg:order-2 flex flex-col">
+        <div class="lg:sticky lg:top-24 space-y-6">
           <!-- Tags (desktop sidebar only; mobile version is at article end) -->
           {tags.length > 0 && (
-            <div class="max-lg:hidden">
-              <h3 class="text-xs tracking-[0.05em] text-[var(--color-ed-subtle)] mb-4">
+            <div class="article-side-card max-lg:hidden">
+              <h3 class="article-side-label">
                 标签
               </h3>
               <div class="flex flex-wrap gap-2">
@@ -158,13 +159,13 @@ const related = published
           {tocTree.length > 0 && (
             <div
               id="toc-panel"
-              class="border-t-2 border-[var(--color-ed-rule)] pt-6
+              class="article-side-card
                      max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-50 max-lg:w-72
-                     max-lg:border-l-2 max-lg:border-[var(--color-ed-rule)]
+                     max-lg:rounded-none max-lg:border-l-2 max-lg:border-[var(--color-ed-green-line)]
                      max-lg:bg-[var(--color-ed-bg)] max-lg:p-8 max-lg:pt-12 max-lg:overflow-y-auto"
             >
               <div class="mb-5 flex items-center justify-between">
-                <h3 class="text-xs tracking-[0.05em] text-[var(--color-ed-muted)]">目录</h3>
+                <h3 class="article-side-label">目录</h3>
                 <button id="toc-close" class="hidden max-lg:block p-2 -mr-2" aria-label="关闭目录">
                   <span class="block font-serif text-2xl leading-none">&times;</span>
                 </button>
@@ -175,8 +176,8 @@ const related = published
 
           {/* Related posts */}
           {related.length > 0 && (
-            <div class="max-lg:order-3">
-              <h3 class="text-xs tracking-[0.05em] text-[var(--color-ed-subtle)] mb-4">
+            <div class="article-side-card max-lg:order-3">
+              <h3 class="article-side-label">
                 相关文章
               </h3>
               <MiniGraph current={post} related={related} />
@@ -475,6 +476,45 @@ const related = published
     view-transition-name: none;
   }
 
+  /* 文章头：绿色眉线 + 导语，与首页头条同一套语言 */
+  .article-head__rule {
+    width: 3.5rem;
+    height: 3px;
+    margin-bottom: 1.5rem;
+    background: linear-gradient(90deg, #8fb996 0%, var(--color-ed-green) 100%);
+  }
+  .article-lede {
+    margin-top: 1.25rem;
+    padding-left: 1rem;
+    border-left: 3px solid var(--color-ed-green-line);
+    font-size: 1.0625rem;
+    line-height: 1.85;
+    color: var(--color-ed-muted);
+  }
+  /* 侧栏卡：与首页右侧栏同款浅绿圆角卡 */
+  .article-side-card {
+    background: var(--color-ed-green-soft);
+    border: 1px solid rgba(47, 93, 70, 0.12);
+    border-radius: 18px;
+    padding: 1.1rem 1.15rem;
+  }
+  .article-side-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: var(--color-ed-green);
+  }
+  .article-side-label::after {
+    content: '';
+    flex: 1;
+    height: 2px;
+    background: var(--color-ed-green-line);
+  }
+
   /* Mobile: TOC becomes a slide-in drawer from the right */
   @media (max-width: 1023px) {
     #toc-panel {
@@ -502,7 +542,7 @@ const related = published
   /* 目录浮动按钮：原先没有任何按下反馈。
      background/color 从行内 style 移到此处，:active 才能覆盖底色。 */
   #toc-toggle {
-    background: var(--color-ed-fg);
+    background: var(--color-ed-green);
     color: var(--color-ed-bg);
     -webkit-tap-highlight-color: transparent;
     transition:

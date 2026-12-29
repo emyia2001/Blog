@@ -8,8 +8,8 @@ interface Props {
 
 const { grid, total } = Astro.props;
 
-// 取自站内纸 / 墨 / 砖红三色，由浅到深（原来用 GitHub 的绿色，放在纸色卡片上很跳）
-const CAL_COLORS = ["#ecebe6", "#d8d0c7", "#bda79a", "#94685a", "#a63a2b"];
+// 森林期刊绿阶：由浅到深收进首页深绿 #2F5D46，与浅绿卡片同色系
+const CAL_COLORS = ["#e6ede1", "#c3d6c2", "#8fb996", "#4f8264", "#2f5d46"];
 
 // 入场波浪：按周（列）递延，行再补一点斜向错位；240ms 时长 + 最长 440ms 延迟 ≈ 680ms 收尾
 const cellDelay = (w: number, d: number) => Math.min(w * 8 + d * 4, 440);

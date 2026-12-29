@@ -1,0 +1,798 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { SITE_NAME, SITE_MOTTO, SITE_DESCRIPTION, SITE_CREATED, SITE_AVATAR } from "../consts";
+
+const [allPosts, allMoments] = await Promise.all([
+  getCollection("posts"),
+  getCollection("moments"),
+]);
+const posts = allPosts
+  .filter((p) => !p.data.draft)
+  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+const moments = allMoments
+  .filter((m) => !m.data.draft)
+  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+
+const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
+const daysNum =
+  Math.floor((Date.now() - SITE_CREATED.getTime()) / 86400000) + 1;
+
+// 博客文件系统：构建期把文章/动态原文打包，终端开机后挂载到 /snark
+const files: Record<string, unknown> = {
+  "README.txt": [
+    `${SITE_NAME} — ${SITE_MOTTO}`,
+    "",
+    "这是一个跑在你浏览器里的真 Linux（unkernel，Linux 7.x 编译为 WebAssembly）。",
+    "博客的文章和动态都挂载在当前目录，可以用 shell 逛：",
+    "",
+    "  ls posts/            文章列表",
+    "  cat posts/krea2.md   读一篇文章",
+    "  grep -r NAS posts/   全文搜索",
+    "  open krea2           在浏览器里打开这篇文章",
+    "  neofetch             站点信息",
+    "",
+  ].join("\n"),
+  "about.txt": `${SITE_NAME}\n${SITE_DESCRIPTION}\n「${SITE_MOTTO}」\n运行 ${daysNum} 天，文章 ${posts.length} 篇，动态 ${moments.length} 条。\n`,
+  posts: Object.fromEntries(
+    posts.map((p) => [
+      `${p.id.replace(/\.mdx?$/, "")}.md`,
+      `# ${p.data.title}\n\n${fmtDate(p.data.date)} · ${(p.data.tags ?? []).join(" / ")}\n\n${p.body ?? ""}\n`,
+    ])
+  ),
+  "moments.txt":
+    moments
+      .map(
+        (m) =>
+          `[${fmtDate(m.data.date)}] ${m.data.title ?? ""}\n${(m.body ?? "").trim()}\n`
+      )
+      .join("\n") || "暂无动态。\n",
+};
+const slugs = posts.map((p) => p.id.replace(/\.mdx?$/, ""));
+---
+
+<BaseLayout title="终端" description="在浏览器里运行的 Linux 终端，博客文章挂载为文件系统。">
+  <div class="mx-auto max-w-[1680px] px-5 md:px-8 lg:px-10">
+    <div class="term-layout">
+      <aside class="term-rail">
+        <img class="term-rail__avatar" src={SITE_AVATAR} alt={SITE_NAME} width={256} height={256} loading="eager" decoding="async" />
+        <p class="term-rail__name">{SITE_NAME}</p>
+        <p class="term-rail__motto">「{SITE_MOTTO}」</p>
+        <dl class="term-rail__stats">
+          <div><dt>文章</dt><dd>{posts.length} 篇</dd></div>
+          <div><dt>动态</dt><dd>{moments.length} 条</dd></div>
+          <div><dt>运行</dt><dd>{daysNum} 天</dd></div>
+        </dl>
+        <a class="term-rail__back" href="/">$ cd ~</a>
+      </aside>
+      <section class="term-shell" aria-label="Snark Linux 终端">
+        <div class="term-bar" aria-hidden="true">
+          <span class="term-bar__dots"><i></i><i></i><i></i></span>
+          <span class="term-bar__title">snark@blog: ~</span>
+          <span></span>
+        </div>
+        <div id="term-banner" class="term-banner" aria-hidden="true">
+          <strong>Snark</strong><span class="term-banner__sub"> · Linux on WebAssembly</span>
+        </div>
+        <div class="term-screen">
+          <div id="term-boot" class="term-boot">
+            <button id="term-start" class="term-boot__btn" type="button">$ ./boot</button>
+            <p id="term-status" class="term-boot__status" hidden></p>
+          </div>
+          <div id="term-host" class="term-host" hidden></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script is:inline>
+    // 兜底反馈：主脚本若没绑定/卡住，点击后 4 秒在按钮下报错，不再是无反应
+    document.addEventListener("click", (e) => {
+      if (e.target?.id !== "term-start") return;
+      e.target.textContent = "booting…";
+      setTimeout(() => {
+        const host = document.getElementById("term-host");
+        const status = document.getElementById("term-status");
+        if (host?.hidden && status) {
+          status.hidden = false;
+          status.textContent = "启动脚本未响应：请强制刷新页面（Cmd+Shift+R），或重启 dev 服务器后重试。";
+        }
+      }, 4000);
+    });
+  </script>
+  <script type="application/json" id="term-files" set:html={JSON.stringify(files)} />
+  <script type="application/json" id="term-meta" set:html={JSON.stringify({ slugs, daysNum, motto: SITE_MOTTO, posts: posts.length, moments: moments.length })} />
+</BaseLayout>
+
+<script>
+  import { init, Terminal, FitAddon } from "ghostty-web";
+  import type { HostCommandContext, KernelHandle } from "unkernel/web";
+
+  const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace';
+  const ANSI = /\x1b\[[0-9;]*m/g;
+
+  // 终端里中文、全角标点占两格；用来判断一行会不会被折掉
+  function textWidth(s: string) {
+    let width = 0;
+    for (const ch of s.replace(ANSI, "")) {
+      const cp = ch.codePointAt(0) ?? 0;
+      const wide =
+        (cp >= 0x1100 && cp <= 0x115f) ||
+        (cp >= 0x2e80 && cp <= 0xa4cf) ||
+        (cp >= 0xac00 && cp <= 0xd7a3) ||
+        (cp >= 0xf900 && cp <= 0xfaff) ||
+        (cp >= 0xfe30 && cp <= 0xfe4f) ||
+        (cp >= 0xff00 && cp <= 0xff60) ||
+        (cp >= 0xffe0 && cp <= 0xffe6);
+      width += wide ? 2 : 1;
+    }
+    return width;
+  }
+
+  // 咖啡杯像素图（半块渲染）：列宽 16
+  function teaArt() {
+    const grid = [
+      "................",
+      "....5...5...5...",
+      "....5...5...5...",
+      ".....5.5.5.5....",
+      "................",
+      "..33333333333...",
+      "..34444444443.3.",
+      "..34444444443..3",
+      "..34444444443.3.",
+      "..34444444443...",
+      "...333333333....",
+      "....3333333.....",
+      "..22222222222...",
+      "................",
+      "................",
+      "................",
+    ];
+    const pal: Record<string, string> = {
+      "2": "47;93;70", "3": "79;130;100", "4": "143;185;150", "5": "215;232;218",
+    };
+    const lines: string[] = [];
+    for (let r = 0; r + 1 < grid.length; r += 2) {
+      let line = "";
+      for (let c = 0; c < grid[r].length; c++) {
+        const top = pal[grid[r][c]];
+        const bot = pal[grid[r + 1][c]];
+        if (top && bot) line += `\x1b[38;2;${top}m\x1b[48;2;${bot}m▀\x1b[0m`;
+        else if (top) line += `\x1b[38;2;${top}m▀\x1b[0m`;
+        else if (bot) line += `\x1b[38;2;${bot}m▄\x1b[0m`;
+        else line += " ";
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  let disposeSession: (() => void) | null = null;
+
+  // ghostty-web 的滚动在 60fps 下会一帧吃掉 97% 的位移，滚轮一次就整段跳过去，
+  // 看起来像掉帧；这里自管缓动并合并连续触控板事件，只改这些运行期字段。
+  type TerminalInternals = {
+    handleMouseDown: (event: MouseEvent) => void;
+    handleWheel: (event: WheelEvent) => void;
+    showScrollbar: () => void;
+    scrollToBottom: () => void;
+    animateScroll: () => void;
+    smoothScrollTo: (targetY: number) => void;
+    viewportY: number;
+    targetViewportY: number;
+    rows: number;
+    scrollAnimationFrame?: number;
+    scrollAnimationStartTime?: number;
+    scrollAnimationStartY?: number;
+    scrollAnimationFramesLeft?: number;
+    scrollEmitter: { fire(value: number): void };
+    dataEmitter: { fire(data: string): void };
+    wasmTerm?: {
+      getScrollbackLength: () => number;
+      isAlternateScreen?: () => boolean;
+    };
+    renderer?: { getMetrics: () => { height: number } };
+  };
+
+  // ClientRouter 换页后模块脚本不会重跑，初始化挂到 astro:page-load 上，
+  // 每次进入终端页都重新绑定（dataset 防止同一按钮重复绑定）
+  function initTerminal() {
+    const bootEl = document.getElementById("term-boot");
+    const hostEl = document.getElementById("term-host");
+    const bannerEl = document.getElementById("term-banner");
+    const startBtn = document.getElementById("term-start") as HTMLButtonElement | null;
+    const statusEl = document.getElementById("term-status");
+    if (!bootEl || !hostEl || !startBtn || bootEl.dataset.bound === "1") return;
+    bootEl.dataset.bound = "1";
+
+    // JSPI 检测：WebAssembly.Suspending 存在即支持
+    const jspiOk =
+      typeof WebAssembly !== "undefined" &&
+      "Suspending" in WebAssembly &&
+      "promising" in WebAssembly;
+    if (!jspiOk) {
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.textContent = "当前浏览器不支持 JSPI，需要 Chrome / Edge 137+、Firefox 153+ 或 Safari 27+。";
+      }
+      startBtn.disabled = true;
+      return;
+    }
+
+    let started = false;
+    const alignBanner = () => {
+      if (!bannerEl) return;
+      const canvas = hostEl.querySelector("canvas");
+      if (!canvas) return;
+      const left = canvas.getBoundingClientRect().left - bannerEl.getBoundingClientRect().left;
+      bannerEl.style.paddingLeft = `${Math.max(12, left)}px`;
+    };
+    startBtn.addEventListener("click", async () => {
+      if (started) return;
+      started = true;
+      startBtn.disabled = true;
+      startBtn.textContent = "booting…";
+      if (statusEl) statusEl.hidden = true;
+
+      const files = JSON.parse(document.getElementById("term-files")?.textContent ?? "{}");
+      const meta = JSON.parse(document.getElementById("term-meta")?.textContent ?? "{}");
+
+      let term: Terminal | null = null;
+      let vm: KernelHandle | null = null;
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+      let resizeObserver: ResizeObserver | null = null;
+      let disposed = false;
+
+      try {
+        await init();
+        const coarse = window.matchMedia("(pointer: coarse)").matches;
+        const current = new Terminal({
+          cursorBlink: true,
+          fontSize: coarse ? 13 : 14,
+          fontFamily: MONO,
+          scrollback: 2000,
+          theme: {
+            background: "#10231a",
+            foreground: "#d7e8da",
+            cursor: "#8fb996",
+            cursorAccent: "#10231a",
+            selectionBackground: "rgba(143, 185, 150, 0.32)",
+            black: "#10231a",
+            red: "#e08a78",
+            green: "#8fb996",
+            yellow: "#d8c27a",
+            blue: "#8bb4d4",
+            magenta: "#c7a0cf",
+            cyan: "#86c7c0",
+            white: "#d7e8da",
+            brightBlack: "#6f8a78",
+            brightRed: "#f0a693",
+            brightGreen: "#b7d8bc",
+            brightYellow: "#ead69c",
+            brightBlue: "#a8c9e4",
+            brightMagenta: "#dab9df",
+            brightCyan: "#a1d9d3",
+            brightWhite: "#f0f7f2",
+          },
+        });
+        term = current;
+        // ghostty-web 的滚动条画在 canvas 右侧，还会留一块隐形拖拽热区。
+        // 这里只关掉显示与拖拽入口：滚轮、触控板、键盘滚动都照常。
+        const internals = current as unknown as TerminalInternals;
+        internals.showScrollbar = () => {};
+        internals.handleMouseDown = () => {};
+
+        // 终端是按整行渲染的：每帧最多走若干整行，小滚动逐步跟手，大滚动约 8 帧收尾。
+        // 不用指数缓动是因为它接近目标时会越来越慢，最后一行会隔几帧才「蹦」出来。
+        const SCROLL_MAX_STEP_FRAMES = 8;
+        internals.animateScroll = () => {
+          const targetY = internals.targetViewportY;
+          const fromRow = Math.floor(internals.viewportY);
+          const targetRow = Math.floor(targetY);
+          if (fromRow === targetRow) {
+            internals.viewportY = internals.targetViewportY;
+            internals.scrollAnimationFrame = undefined;
+            internals.scrollAnimationStartTime = undefined;
+            internals.scrollAnimationStartY = undefined;
+            internals.scrollAnimationFramesLeft = undefined;
+            internals.scrollEmitter.fire(targetRow);
+            return;
+          }
+          const diffRows = targetRow - fromRow;
+          const framesLeft = Math.max(1, internals.scrollAnimationFramesLeft ?? SCROLL_MAX_STEP_FRAMES);
+          const step = Math.max(1, Math.ceil(Math.abs(diffRows) / framesLeft));
+          const nextRow = fromRow + Math.sign(diffRows) * Math.min(Math.abs(diffRows), step);
+          internals.viewportY = nextRow;
+          internals.scrollAnimationFramesLeft = framesLeft - 1;
+          internals.scrollEmitter.fire(nextRow);
+          internals.scrollAnimationFrame = requestAnimationFrame(internals.animateScroll);
+        };
+        internals.smoothScrollTo = (targetY: number) => {
+          const max = internals.wasmTerm?.getScrollbackLength() ?? 0;
+          internals.targetViewportY = Math.max(0, Math.min(max, targetY));
+          // 新滚动输入到来时重新给 8 帧预算；连续滚轮一直拖动，松手后 8 帧内收尾
+          internals.scrollAnimationFramesLeft = SCROLL_MAX_STEP_FRAMES;
+          if (internals.scrollAnimationFrame === undefined) {
+            internals.scrollAnimationStartTime = performance.now();
+            internals.scrollAnimationStartY = internals.viewportY;
+            internals.animateScroll();
+          }
+        };
+        internals.scrollToBottom = () => {
+          if (internals.scrollAnimationFrame !== undefined) {
+            cancelAnimationFrame(internals.scrollAnimationFrame);
+            internals.scrollAnimationFrame = undefined;
+          }
+          internals.scrollAnimationStartTime = undefined;
+          internals.scrollAnimationStartY = undefined;
+          internals.scrollAnimationFramesLeft = undefined;
+          internals.targetViewportY = 0;
+          if (internals.viewportY !== 0) {
+            internals.viewportY = 0;
+            internals.scrollEmitter.fire(0);
+          }
+        };
+        internals.handleWheel = (event: WheelEvent) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const wt = internals.wasmTerm;
+          if (!wt) return;
+          if (wt.isAlternateScreen?.()) {
+            const dir = event.deltaY > 0 ? "\x1b[B" : "\x1b[A";
+            const count = Math.min(Math.abs(Math.round(event.deltaY / 33)), 5);
+            for (let i = 0; i < count; i++) internals.dataEmitter.fire(dir);
+            return;
+          }
+          let lines = 0;
+          if (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL) {
+            const cellHeight = internals.renderer?.getMetrics().height ?? 20;
+            lines = event.deltaY / cellHeight;
+          } else if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+            lines = event.deltaY;
+          } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+            lines = event.deltaY * internals.rows;
+          } else {
+            lines = event.deltaY / 33;
+          }
+          if (lines === 0) return;
+          // 从 targetViewportY 累加，连续触控板事件不会因为动画未结束而丢掉余量
+          internals.smoothScrollTo(internals.targetViewportY - lines);
+        };
+
+        const fit = new FitAddon();
+        current.loadAddon(fit);
+        bootEl.hidden = true;
+        hostEl.hidden = false;
+        current.open(hostEl);
+        // 滚动/光标闪烁时 viewportY 是小数；画布只按整行渲染，
+        // 小数变化时没必要整块重绘，否则每个动画帧都在画 3000+ 个字形。
+        const renderer = current.renderer;
+        if (renderer) {
+          const renderFrame = renderer.render.bind(renderer);
+          renderer.render = (buffer, forceAll, viewportY, scrollbackProvider) =>
+            renderFrame(buffer, forceAll, Math.floor(viewportY ?? 0), scrollbackProvider, 0);
+        }
+        // 不再人为减列/遮罩：直接贴合容器，滚动条由 ghostty 自己叠在画布上。
+        // FitAddon 会为滚动条预留 15px，画布比容器略窄；用 margin auto 居中，
+        // 左右留白才对称（见 .term-host canvas）。
+        fit.fit();
+        alignBanner();
+        hostEl.setAttribute("aria-label", "Snark Linux 终端");
+
+        // 中文输入法在 contenteditable 宿主里插入组词文本时，浏览器会把
+        // overflow:hidden 的宿主滚动去露出「光标」，导致整个画布上下/左右跳动。
+        // overflow: clip 让它彻底不是滚动容器；这里再兜底把任何残留滚动清零。
+        const pinHostScroll = () => {
+          if (hostEl.scrollTop !== 0) hostEl.scrollTop = 0;
+          if (hostEl.scrollLeft !== 0) hostEl.scrollLeft = 0;
+        };
+        hostEl.addEventListener("scroll", pinHostScroll, { passive: true });
+        hostEl.addEventListener("compositionstart", pinHostScroll);
+        hostEl.addEventListener("compositionupdate", pinHostScroll);
+        hostEl.addEventListener("compositionend", () => requestAnimationFrame(pinHostScroll));
+
+        const bootStart = performance.now();
+        let stageStart = bootStart;
+        const ok = (label: string) => {
+          const elapsed = Math.max(1, Math.round(performance.now() - stageStart));
+          stageStart = performance.now();
+          if (current.cols >= 48) {
+            const time = elapsed >= 1000 ? `${(elapsed / 1000).toFixed(2)} s` : `${elapsed} ms`;
+            current.writeln(
+              `[  \x1b[32mOK\x1b[0m  ] ${label.padEnd(16)} \x1b[90m${time.padStart(8)}\x1b[0m`
+            );
+          } else {
+            const time = elapsed >= 1000 ? `${(elapsed / 1000).toFixed(1)}s` : `${elapsed}ms`;
+            current.writeln(`\x1b[32m✓\x1b[0m ${label} \x1b[90m${time}\x1b[0m`);
+          }
+        };
+        ok("JSPI");
+
+        const { createKernel } = await import("unkernel/web");
+        ok("unkernel.wasm");
+
+        const label = (s: string) => `\x1b[1;32m${s}\x1b[0m`;
+        const dark = (s: string) => `\x1b[90m${s}\x1b[0m`;
+        const neofetch = () => {
+          const cols = Math.max(10, current.cols);
+          const info = [
+            "\x1b[1;32msnark@blog\x1b[0m",
+            dark("-----------"),
+            `${label("OS")}: Snark Linux (unkernel)`,
+            `${label("Kernel")}: Linux 7.x aarch64`,
+            `${label("Uptime")}: ${meta.daysNum} days`,
+            `${label("Packages")}: ${meta.posts} posts, ${meta.moments} moments`,
+            `${label("Shell")}: busybox sh`,
+            `${label("Terminal")}: ghostty-web`,
+            `${label("Motto")}: ${meta.motto}`,
+            `${label("Source")}: pithings/unkernel`,
+          ];
+          const out: string[] = [""];
+          const sideBySide = cols >= 2 + 16 + 3 + Math.max(...info.map(textWidth));
+
+          if (sideBySide) {
+            const art = teaArt();
+            const rows = Math.max(art.length, info.length);
+            for (let i = 0; i < rows; i++) {
+              out.push("  " + (art[i] ?? " ".repeat(16)) + "   " + (info[i] ?? ""));
+            }
+            out.push("");
+            if (cols >= 54) {
+              out.push(`  ${dark("ls posts/")} 文章列表    ${dark("cat posts/krea2.md")} 读一篇`);
+              out.push(`  ${dark("grep -r NAS posts/")} 全文搜索    ${dark("open krea2")} 浏览器打开`);
+            } else if (cols >= 37) {
+              out.push(`  ${dark("ls posts/")} · ${dark("neofetch")} · ${dark("open <slug>")}`);
+            } else if (cols >= 26) {
+              out.push(`  ${dark("ls posts/")} · ${dark("open <slug>")}`);
+            } else {
+              out.push(`  ${dark("ls posts/")}`);
+            }
+          } else {
+            // 窄屏：不并排、不出像素图，只留读得全的信息，避免折行成两半
+            const infoSmall = [
+              "\x1b[1;32msnark@blog\x1b[0m",
+              dark("-----------"),
+              `${label("OS")}: Snark Linux`,
+              `${label("Kernel")}: Linux 7.x`,
+              `${label("Uptime")}: ${meta.daysNum} days`,
+              `${label("Posts")}: ${meta.posts}`,
+              `${label("Moments")}: ${meta.moments}`,
+              `${label("Shell")}: busybox sh`,
+              `${label("Terminal")}: ghostty-web`,
+              `${label("Motto")}: ${meta.motto}`,
+            ];
+            for (const line of infoSmall) {
+              if (2 + textWidth(line) <= cols) out.push("  " + line);
+            }
+            out.push("");
+            if (cols >= 37) {
+              out.push(`  ${dark("ls posts/")} · ${dark("neofetch")} · ${dark("open <slug>")}`);
+            } else if (cols >= 26) {
+              out.push(`  ${dark("ls posts/")} · ${dark("open <slug>")}`);
+            } else {
+              out.push(`  ${dark("ls posts/")}`);
+            }
+          }
+          out.push("");
+          return out.join("\n");
+        };
+
+        const kernel = await createKernel({
+          mounts: { "/snark": files },
+          commands: {
+            open: (c: HostCommandContext) => {
+              const slug = (c.args[0] ?? "").replace(/\.mdx?$/, "").replace(/^posts\//, "");
+              if (!slug) return "用法: open <文章 slug>，如 open krea2\n";
+              if (!meta.slugs?.includes(slug)) return `没有这篇文章: ${slug}（ls posts/ 看看）\n`;
+              window.open(`/blog/${slug}/`, "_blank");
+              return `已在新标签打开 /blog/${slug}/\n`;
+            },
+            neofetch: () => neofetch(),
+          },
+        });
+        vm = kernel;
+        ok("Kernel + /snark");
+
+        const shell = await kernel.spawn("sh", [], {
+          cols: current.cols,
+          rows: current.rows,
+          cwd: "/snark",
+          env: { PS1: "snark:\\w\\$ ", HOME: "/snark" },
+        });
+        ok("Shell");
+
+        const total = ((performance.now() - bootStart) / 1000).toFixed(2);
+        const cpus = navigator.hardwareConcurrency || 1;
+        current.writeln("");
+        current.writeln(
+          current.cols >= 44
+            ? `  Booted in \x1b[1m${total} s\x1b[0m on ${cpus} CPUs`
+            : `  Booted in \x1b[1m${total} s\x1b[0m`
+        );
+        current.writeln("");
+        current.writeln("Welcome to Snark (aarch64)");
+
+        const decoder = new TextDecoder();
+        let autoRan = false;
+        let promptSeen = false;
+        let tail = "";
+        let fallbackTimer: number | undefined;
+        let autoTimer: number | undefined;
+        const runNeofetch = () => {
+          if (autoRan || disposed) return;
+          autoRan = true;
+          void shell.write("neofetch\n").catch(() => {});
+        };
+
+        (async () => {
+          reader = shell.output.getReader();
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value) continue;
+              const text = typeof value === "string" ? value : decoder.decode(value, { stream: true });
+              current.write(text);
+              if (!promptSeen) {
+                tail = (tail + text).slice(-240);
+                if (/snark:[^\r\n]*[#$] /.test(tail)) {
+                  promptSeen = true;
+                  autoTimer = window.setTimeout(runNeofetch, 60);
+                } else if (fallbackTimer === undefined) {
+                  // 万一提示符格式变了，首个输出后稍等片刻仍然自动跑 neofetch
+                  fallbackTimer = window.setTimeout(() => {
+                    if (!promptSeen) {
+                      promptSeen = true;
+                      runNeofetch();
+                    }
+                  }, 600);
+                }
+              }
+            }
+          } catch {
+            // 页面切走时 reader 被 cancel，会走到这里
+          }
+          if (!disposed) {
+            current.writeln("\r\n\x1b[90m[会话结束，刷新页面重新开机]\x1b[0m");
+          }
+        })();
+
+        const dataSub = current.onData((data) => {
+          void shell.write(data).catch(() => {});
+        });
+        const resizeSub = current.onResize(({ cols, rows }) => shell.resize(cols, rows));
+
+        resizeObserver = new ResizeObserver(() => {
+          if (disposed) return;
+          try {
+            fit.fit();
+            alignBanner();
+          } catch {}
+        });
+        resizeObserver.observe(hostEl);
+
+        disposeSession = () => {
+          if (disposed) return;
+          disposed = true;
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+          if (autoTimer !== undefined) window.clearTimeout(autoTimer);
+          resizeObserver?.disconnect();
+          dataSub.dispose();
+          resizeSub.dispose();
+          reader?.cancel().catch(() => {});
+          shell.close().catch(() => {});
+          kernel.stop().catch(() => {});
+          try {
+            current.dispose();
+          } catch {}
+          disposeSession = null;
+        };
+
+        if (coarse) {
+          setTimeout(() => current.blur(), 0);
+        } else {
+          current.focus();
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (vm) void vm.stop().catch(() => {});
+        if (term) {
+          term.writeln(`\r\n\x1b[31m启动失败：${message}\x1b[0m`);
+          term.writeln("\x1b[90m刷新页面后可重新开机\x1b[0m");
+        } else {
+          bootEl.hidden = false;
+          if (statusEl) {
+            statusEl.hidden = false;
+            statusEl.textContent = `启动失败：${message}`;
+          }
+          startBtn.disabled = false;
+          startBtn.textContent = "$ ./boot";
+          started = false;
+        }
+      }
+    });
+  }
+
+  document.addEventListener("astro:page-load", initTerminal);
+  initTerminal();
+
+  const cleanup = () => {
+    disposeSession?.();
+  };
+  document.addEventListener("astro:before-swap", cleanup);
+  window.addEventListener("pagehide", cleanup);
+</script>
+
+<style>
+  .term-layout {
+    --term-bg: #10231a;
+    --term-bar: #0b1b13;
+    --term-fg: #d7e8da;
+    --term-muted: #8fb996;
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+    gap: clamp(1.5rem, 3vw, 3rem);
+    padding: clamp(1.25rem, 3vh, 2.25rem) 0 3rem;
+    align-items: start;
+    display: grid;
+  }
+  .term-rail {
+    position: sticky;
+    top: calc(var(--nav-h, 4.875rem) + 1.5rem);
+    display: flex;
+    flex-direction: column;
+    background: rgba(47, 93, 70, 0.06);
+    border: 1px solid rgba(47, 93, 70, 0.12);
+    border-radius: 20px;
+    padding: 1.75rem 1.5rem 1.5rem;
+  }
+  .term-rail__avatar { width: 72px; height: 72px; border-radius: 20px; object-fit: cover; }
+  .term-rail__name { margin-top: 1rem; font-size: clamp(2.125rem, 2.8vw, 2.625rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.01em; color: var(--color-ed-green-deep); }
+  .term-rail__motto { margin-top: 0.5rem; font-size: 0.9375rem; color: #4d6656; }
+  .term-rail__stats { margin-top: 2rem; padding-top: 1.125rem; border-top: 1px solid rgba(47, 93, 70, 0.14); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+  .term-rail__stats > div { display: flex; flex-direction: column; gap: 0.25rem; white-space: nowrap; }
+  .term-rail__stats dt { font-size: 0.8125rem; color: #4d6656; }
+  .term-rail__stats dd { font-size: 0.9375rem; font-weight: 600; color: var(--color-ed-green); }
+  .term-rail__back {
+    margin-top: 1.25rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+    color: #4d6656;
+    text-decoration: none;
+  }
+  .term-rail__back:hover { color: var(--color-ed-green); }
+
+  .term-shell {
+    background: var(--term-bg);
+    border: 1px solid rgba(47, 93, 70, 0.4);
+    border-radius: 16px;
+    overflow: hidden;
+    position: sticky;
+    top: calc(var(--nav-h, 4.875rem) + 1.5rem);
+    height: calc(100svh - var(--nav-h, 4.875rem) - 3rem);
+    min-height: 480px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 60px -44px rgba(16, 35, 26, 0.6);
+  }
+  .term-bar {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 38px;
+    padding: 0 1rem;
+    background: var(--term-bar);
+    border-bottom: 1px solid rgba(143, 185, 150, 0.14);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    color: #7f9a8a;
+    user-select: none;
+  }
+  .term-bar__dots { display: flex; gap: 7px; justify-self: start; }
+  .term-bar__dots i { width: 10px; height: 10px; border-radius: 50%; opacity: 0.85; }
+  .term-bar__dots i:nth-child(1) { background: #a15a4e; }
+  .term-bar__dots i:nth-child(2) { background: #b08c4e; }
+  .term-bar__dots i:nth-child(3) { background: #5f9a72; }
+  .term-bar__title { letter-spacing: 0.02em; white-space: nowrap; }
+  .term-banner {
+    flex: none;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 1rem 0 1.5rem;
+    background: var(--term-bg);
+    border-bottom: 1px solid rgba(143, 185, 150, 0.08);
+    color: var(--term-fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    user-select: none;
+  }
+  .term-banner strong { font-weight: 700; }
+  .term-banner__sub { color: #849d8d; }
+  .term-screen { position: relative; flex: 1; min-height: 0; }
+  .term-boot {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    color: var(--term-fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .term-boot[hidden],
+  .term-host[hidden] { display: none !important; }
+  .term-boot__btn {
+    padding: 0.6rem 1.75rem;
+    border-radius: 999px;
+    border: 1px solid rgba(143, 185, 150, 0.6);
+    background: rgba(143, 185, 150, 0.08);
+    color: var(--term-fg);
+    font-family: inherit;
+    font-size: 0.9375rem;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: background-color 180ms ease, border-color 180ms ease;
+  }
+  .term-boot__btn:hover:not(:disabled) {
+    background: rgba(143, 185, 150, 0.16);
+    border-color: rgba(143, 185, 150, 0.9);
+  }
+  .term-boot__btn:focus-visible {
+    outline: 2px solid #8fb996;
+    outline-offset: 3px;
+  }
+  .term-boot__btn:active:not(:disabled) { background: rgba(143, 185, 150, 0.24); }
+  .term-boot__btn:disabled { opacity: 0.55; cursor: default; }
+  .term-boot__status {
+    margin-top: 1rem;
+    max-width: 32rem;
+    color: #e0b4a4;
+    font-size: 0.875rem;
+    line-height: 1.7;
+    text-align: center;
+  }
+  .term-host {
+    position: absolute;
+    inset: 0;
+    padding: 0.75rem 1rem 0.5rem;
+    overflow: clip;
+    /* host 是 contenteditable：输入法会在 canvas 后面插入组词文本节点。
+       让它继承透明、零字号，既不可见也不参与行高，避免从底部留白露出。 */
+    color: transparent;
+    caret-color: transparent;
+    font-size: 0;
+    line-height: 0;
+  }
+  .term-host :global(canvas) {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .term-host :global(textarea) {
+    position: fixed !important;
+    left: 50% !important;
+    top: 60% !important;
+  }
+  @media (max-width: 1023px) {
+    .term-layout { grid-template-columns: minmax(0, 1fr); padding: 1rem 0 2.5rem; }
+    .term-rail { display: none; }
+    .term-shell {
+      position: static;
+      height: calc(100svh - var(--nav-h, 4.875rem) - 2rem);
+      min-height: 420px;
+    }
+  }
+  @media (max-width: 640px) {
+    .term-bar { height: 34px; padding: 0 0.875rem; }
+    .term-banner { height: 30px; font-size: 13px; }
+    .term-host { padding: 0.75rem 0.75rem 0.5rem; }
+    .term-shell { border-radius: 14px; }
+  }
+</style>

@@ -1,7 +1,7 @@
 /*!
  * Editorial giscus theme — maps giscus/GitHub Primer variables
  * onto the blog's design tokens (editorial.css):
- *   bg #F9F8F6 · fg #1C1C1C · muted 60% · subtle 40% · faint 10%
+ *   bg #F7F8F2 · fg #1C1C1C · muted 60% · subtle 40% · faint 10%
  * Base structure from giscus styles/themes/light.css (MIT, GitHub Inc.)
  */
 
@@ -10,12 +10,12 @@
    评论区就会整块「发白」。这里显式铺纸色并把配色锁在浅色，与站点保持一致。 */
 html,
 body {
-  background-color: #f9f8f6;
+  background-color: #f7f8f2;
   color-scheme: light;
 }
 
 main {
-  background-color: #f9f8f6;
+  background-color: #f7f8f2;
 
   /* Syntax (kept monochrome-leaning, matches editorial restraint) */
   --color-prettylights-syntax-comment: #8a8a8a;
@@ -27,9 +27,9 @@ main {
   --color-prettylights-syntax-string: #4a4a4a;
   --color-prettylights-syntax-variable: #1c1c1c;
   --color-prettylights-syntax-brackethighlighter-unmatched: #1c1c1c;
-  --color-prettylights-syntax-invalid-illegal-text: #f9f8f6;
+  --color-prettylights-syntax-invalid-illegal-text: #f7f8f2;
   --color-prettylights-syntax-invalid-illegal-bg: #1c1c1c;
-  --color-prettylights-syntax-carriage-return-text: #f9f8f6;
+  --color-prettylights-syntax-carriage-return-text: #f7f8f2;
   --color-prettylights-syntax-carriage-return-bg: #1c1c1c;
   --color-prettylights-syntax-string-regexp: #4a4a4a;
   --color-prettylights-syntax-markup-list: #1c1c1c;
@@ -42,7 +42,7 @@ main {
   --color-prettylights-syntax-markup-inserted-bg: transparent;
   --color-prettylights-syntax-markup-changed-text: #1c1c1c;
   --color-prettylights-syntax-markup-changed-bg: transparent;
-  --color-prettylights-syntax-markup-ignored-text: #f9f8f6;
+  --color-prettylights-syntax-markup-ignored-text: #f7f8f2;
   --color-prettylights-syntax-markup-ignored-bg: #1c1c1c;
   --color-prettylights-syntax-meta-diff-range: #1c1c1c;
   --color-prettylights-syntax-brackethighlighter-angle: #8a8a8a;
@@ -60,7 +60,7 @@ main {
   --color-btn-active-bg: rgb(28 28 28 / 8%);
   --color-btn-active-border: rgb(28 28 28 / 20%);
   --color-btn-selected-bg: rgb(28 28 28 / 8%);
-  --color-btn-primary-text: #f9f8f6;
+  --color-btn-primary-text: #f7f8f2;
   --color-btn-primary-bg: #1c1c1c;
   --color-btn-primary-border: #1c1c1c;
   --color-btn-primary-shadow: none;
@@ -83,8 +83,8 @@ main {
   --color-fg-subtle: rgb(28 28 28 / 40%);
   /* 用纸色而不是 transparent：iframe 的透明画布不可控（见文件头），
      显式同色既能「融进」页面，也不依赖 iframe 是否真的透明。 */
-  --color-canvas-default: #f9f8f6;
-  --color-canvas-overlay: #f9f8f6;
+  --color-canvas-default: #f7f8f2;
+  --color-canvas-overlay: #f7f8f2;
   --color-canvas-inset: rgb(28 28 28 / 4%);
   --color-canvas-subtle: rgb(28 28 28 / 4%);
   --color-border-default: rgb(28 28 28 / 10%);

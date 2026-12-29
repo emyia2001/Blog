@@ -1177,7 +1177,7 @@ const FILTERS = [
     border: 1px dashed var(--color-ed-rule);
     padding: 1rem;
   }
-  /* 解锁成功：边框闪一次砖红。用叠加层只动 opacity（不动 border-color），
+  /* 解锁成功：边框闪一次深绿。用叠加层只动 opacity（不动 border-color），
      既符合「只动 transform/opacity」，也不触发逐帧重绘边框。 */
   .lock-box::after {
     content: '';
@@ -1753,7 +1753,7 @@ const FILTERS = [
     }
     .timeline-point.is-active {
       border-color: var(--color-ed-accent);
-      background: rgba(166, 58, 43, 0.04);
+      background: rgba(47, 93, 70, 0.04);
     }
     .tl-seg,
     .tl-simple__dot {
@@ -1899,7 +1899,7 @@ const FILTERS = [
     .vol.is-focus .vol__cover {
       box-shadow:
         0 0 0 1.5px var(--color-ed-accent),
-        0 0 0 6px rgba(166, 58, 43, 0.1),
+        0 0 0 6px rgba(47, 93, 70, 0.1),
         0 24px 40px -22px rgba(30, 20, 10, 0.55);
     }
   }
@@ -2205,19 +2205,19 @@ const FILTERS = [
   .col-dialog[data-kind="album"] .col-dialog__pad { cursor: default; }
   .col-dialog[data-kind="album"] .col-dialog__pad--tl:hover ~ .col-dialog__cover {
     transform: rotateX(12deg) rotateY(-12deg);
-    box-shadow: 16px 20px 36px rgba(20, 14, 9, 0.38), -10px -8px 26px rgba(166, 58, 43, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
+    box-shadow: 16px 20px 36px rgba(20, 14, 9, 0.38), -10px -8px 26px rgba(47, 93, 70, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
   }
   .col-dialog[data-kind="album"] .col-dialog__pad--tr:hover ~ .col-dialog__cover {
     transform: rotateX(12deg) rotateY(12deg);
-    box-shadow: -16px 20px 36px rgba(20, 14, 9, 0.38), 10px -8px 26px rgba(166, 58, 43, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
+    box-shadow: -16px 20px 36px rgba(20, 14, 9, 0.38), 10px -8px 26px rgba(47, 93, 70, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
   }
   .col-dialog[data-kind="album"] .col-dialog__pad--bl:hover ~ .col-dialog__cover {
     transform: rotateX(-12deg) rotateY(-12deg);
-    box-shadow: 16px -16px 36px rgba(20, 14, 9, 0.38), -10px 8px 26px rgba(166, 58, 43, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
+    box-shadow: 16px -16px 36px rgba(20, 14, 9, 0.38), -10px 8px 26px rgba(47, 93, 70, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
   }
   .col-dialog[data-kind="album"] .col-dialog__pad--br:hover ~ .col-dialog__cover {
     transform: rotateX(-12deg) rotateY(12deg);
-    box-shadow: -16px -16px 36px rgba(20, 14, 9, 0.38), 10px 8px 26px rgba(166, 58, 43, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
+    box-shadow: -16px -16px 36px rgba(20, 14, 9, 0.38), 10px 8px 26px rgba(47, 93, 70, 0.18), inset 0 0 0 1px rgba(28, 28, 28, 0.12);
   }
   .col-dialog[data-kind="album"] .col-dialog__ref {
     border-color: var(--color-ed-accent);
@@ -2311,7 +2311,7 @@ const FILTERS = [
     transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
   }
   .col-dialog__ref::after { content: "↗"; font-size: 0.9em; }
-  .col-dialog__ref:hover, .col-dialog__ref:focus-visible { border-color: var(--color-ed-accent); color: var(--color-ed-accent); background: rgba(166, 58, 43, 0.05); }
+  .col-dialog__ref:hover, .col-dialog__ref:focus-visible { border-color: var(--color-ed-accent); color: var(--color-ed-accent); background: rgba(47, 93, 70, 0.05); }
   .col-dialog__ref[hidden] { display: none; }
   /* 曲目行由 JS 生成，Astro 的 scoped 属性加不到这些节点上，故用 :global 选择器 */
   .col-dialog__tracks { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
@@ -2880,7 +2880,7 @@ const FILTERS = [
       // 正文透明揭示（reduced-motion 下 CSS 降级为纯淡入）
       contentEl.classList.add("is-reveal");
       collapseLockRow(box, TL_REDUCED);
-      // 边框闪一次砖红（CSS ::after 只动 opacity）
+      // 边框闪一次深绿（CSS ::after 只动 opacity）
       box.classList.add("is-unlocked");
     } else {
       // 会话记忆恢复 / 首屏直出：不做揭示动画，直接落到终态

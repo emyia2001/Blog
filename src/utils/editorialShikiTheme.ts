@@ -31,7 +31,7 @@ export const editorialLight = {
         "storage.modifier",
         "keyword.other.unit",
       ],
-      settings: { foreground: "#A63A2B" },
+      settings: { foreground: "#2F5D46" },
     },
     {
       scope: [
@@ -54,7 +54,7 @@ export const editorialLight = {
     },
     {
       scope: ["entity.name.tag", "meta.tag"],
-      settings: { foreground: "#A63A2B" },
+      settings: { foreground: "#2F5D46" },
     },
     {
       scope: ["entity.other.attribute-name", "meta.attribute"],
@@ -76,7 +76,7 @@ export const editorialLight = {
     },
     {
       scope: ["markup.heading", "markup.bold"],
-      settings: { foreground: "#A63A2B", fontStyle: "bold" },
+      settings: { foreground: "#2F5D46", fontStyle: "bold" },
     },
     {
       scope: ["markup.italic"],
@@ -84,7 +84,7 @@ export const editorialLight = {
     },
     {
       scope: ["invalid", "invalid.illegal"],
-      settings: { foreground: "#A63A2B" },
+      settings: { foreground: "#2F5D46" },
     },
   ],
 };

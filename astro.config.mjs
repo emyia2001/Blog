@@ -38,6 +38,8 @@ export default defineConfig({
       // d3-force 只被 GraphView 的动态 import 引用，扫描器发现得晚；
       // 不预构建的话，中途重新优化会让已打开的页面拿到 504 Outdated Optimize Dep
       include: ["d3-force"],
+      // unkernel 的 wasm 与入口同目录加载，预构建会把它挪走导致找不到内核
+      exclude: ["unkernel"],
     },
     build: {
       rollupOptions: {
