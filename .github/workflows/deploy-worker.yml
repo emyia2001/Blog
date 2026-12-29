@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     # 每天 UTC 21:30（北京时间约 05:30）；非整点避开 Actions 调度拥堵。
-    # 定时重建用于刷新构建期数据（GitHub 贡献热力图）。
+    # 定时重建用于刷新构建期数据（GitHub 贡献热力图、Steam 最近游玩）。
     - cron: "30 21 * * *"
   workflow_dispatch:
 
@@ -34,6 +34,8 @@ jobs:
           # GitHub 不允许 secret 名以 GITHUB_ 开头（保留前缀），所以仓库里存的是 CONTRIB_TOKEN；
           # 注进构建进程时仍用 GITHUB_CONTRIB_TOKEN —— contributions.ts 读的是这个名字。
           GITHUB_CONTRIB_TOKEN: ${{ secrets.CONTRIB_TOKEN }}
+          # Steam Web API key（关于页「最近在玩」构建期取数，见 src/utils/steam.ts）
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
         run: |
           set -o pipefail
           npm run build 2>&1 | tee /tmp/build.log
@@ -49,6 +51,17 @@ jobs:
             echo "::warning::$(grep -o '\[heatmap\] 公开抓取 ok.*' /tmp/build.log | head -1)（不含私有仓库贡献）"
           else
             echo "::warning::热力图留空：GraphQL 与公开抓取都失败，见构建日志"
+          fi
+
+          # Steam 游戏库同理：未配置 key 或拉取失败时在运行摘要里提示，/games/ 会回退到仓库内快照
+          if grep -q '\[steam\] 未配置 STEAM_API_KEY' /tmp/build.log; then
+            echo "::warning::未配置 STEAM_API_KEY：/games/ 使用本地快照"
+          elif grep -q '\[steam\] 获取失败' /tmp/build.log; then
+            echo "::warning::$(grep -o '\[steam\] 获取失败.*' /tmp/build.log | head -1)"
+          elif grep -q '\[steam\] 接口未返回游戏' /tmp/build.log; then
+            echo "::warning::$(grep -o '\[steam\] 接口未返回游戏.*' /tmp/build.log | head -1)"
+          else
+            echo "::notice::$(grep -o '\[steam\] .*' /tmp/build.log | head -1)"
           fi
 
       # 不用 cloudflare/wrangler-action@v3：它内置默认 wrangler 3.90.0（不支持只有 assets、
