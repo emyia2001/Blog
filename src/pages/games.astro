@@ -41,7 +41,7 @@ const description = library
 ---
 
 <BaseLayout title="游戏库" description={description}>
-  <div class="page-shell page-shell--medium games-shell">
+  <div class="page-shell games-shell">
     <SiteDock active="games" mode="links" />
     <div class="games-main">
     <header class="page-head">
@@ -431,5 +431,78 @@ const description = library
     .game-cell.is-entering {
       animation: none;
     }
+  }
+
+  /* ===== 全站统一：同宽、深绿标题、绿色胶囊与卡片 ===== */
+  .games-shell { max-width: 1680px; padding-inline: 1.25rem; }
+  @media (min-width: 768px) { .games-shell { padding-inline: 2rem; } }
+  @media (min-width: 1024px) { .games-shell { padding-inline: 2.5rem; } }
+  .games-shell .page-head__row { border-bottom: 3px solid var(--color-ed-green-deep); }
+  .games-shell .page-head__title {
+    font-family: var(--font-sans);
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    font-weight: 700;
+    color: var(--color-ed-green-deep);
+  }
+  .games-chip {
+    font-size: 0.875rem;
+    padding: 0.55rem 1.15rem;
+    border-color: rgba(47, 93, 70, 0.3);
+    background: transparent;
+    color: var(--color-ed-green-deep);
+  }
+  .games-chip:hover { border-color: var(--color-ed-green); color: var(--color-ed-green); }
+  .games-chip.is-active, .games-chip[aria-selected="true"] {
+    background: var(--color-ed-green);
+    border-color: var(--color-ed-green);
+    color: #f7f8f2;
+  }
+  .game-wall {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  .game-card {
+    display: block;
+    height: 100%;
+    padding: 0.75rem 0.75rem 1rem;
+    border: 1px solid rgba(47, 93, 70, 0.12);
+    border-radius: 18px;
+    background: rgba(47, 93, 70, 0.05);
+    transition: background-color 180ms ease, transform 180ms ease, border-color 180ms ease;
+  }
+  @media (hover: hover) {
+    .game-card:hover {
+      background: var(--color-ed-green-soft);
+      border-color: rgba(47, 93, 70, 0.35);
+      transform: translateY(-4px);
+    }
+  }
+  .game-card__cover {
+    border: 0;
+    border-radius: 12px;
+    background: rgba(47, 93, 70, 0.12);
+  }
+  .game-card:hover .game-card__cover,
+  .game-card:focus-visible .game-card__cover {
+    transform: none;
+    box-shadow: none;
+  }
+  .game-card__name {
+    margin-top: 0.8rem;
+    font-family: var(--font-sans);
+    font-weight: 700;
+  }
+  .game-card:hover .game-card__name { color: var(--color-ed-green); }
+  .game-card__meta {
+    margin-top: 0.35rem;
+    font-size: 0.8125rem;
+    color: #4d6656;
+  }
+  @media (max-width: 1279px) { .game-wall { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 1023px) { .game-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 639px) { .game-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; } }
+  @media (prefers-reduced-motion: reduce) {
+    .game-card { transition: background-color 180ms ease; }
+    .game-card:hover { transform: none; }
   }
 </style>
