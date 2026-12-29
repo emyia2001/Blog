@@ -30,7 +30,7 @@ const isActivePath = (href: string) => {
   <div class="mx-auto flex max-w-[1380px] items-center justify-between px-6 py-4 md:px-8">
     <a
       href="/"
-      class="flex items-baseline gap-3 font-serif text-lg tracking-[0.08em] text-[var(--color-ed-fg)] no-underline"
+      class="nav-brand flex items-baseline gap-3 no-underline"
     >
       <span>{SITE_NAME}</span>
     </a>
@@ -114,6 +114,13 @@ const isActivePath = (href: string) => {
   </div>
 
 <style>
+  .nav-brand {
+    font-size: 3.25rem;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    color: var(--color-ed-green-deep);
+  }
   /* 向下滚动收起、向上滚动露出（由脚本切换 .is-hidden） */
   .site-nav {
     transition: transform 320ms var(--ease-ed);

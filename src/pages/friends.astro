@@ -1,38 +1,78 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { Icon } from "astro-icon/components";
 import {
   SITE_NAME,
   SITE_URL,
   SITE_AVATAR,
+  SITE_MOTTO,
   SITE_DESCRIPTION,
 } from "../consts";
 import { FRIENDS } from "../data/friends";
-import FriendTreeDialog from "../components/FriendTreeDialog.astro";
 import Giscus from "../components/Giscus.astro";
 
 const avatarUrl = new URL(SITE_AVATAR, SITE_URL).href;
 const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
-const friendItems = FRIENDS.map((f) => ({
-  name: f.name,
-  url: f.url,
-  host: bare(f.url),
-  desc: f.desc,
-  avatar: f.avatar ?? null,
-}));
 
-// 双向（对方也链了本站）排前，单向排后
 const mutualFriends = FRIENDS.filter((f) => f.mutual);
 const oneWayFriends = FRIENDS.filter((f) => !f.mutual);
+const sections = [
+  { label: "双向友链", list: mutualFriends, offset: 0, empty: "暂无，欢迎交换。" },
+  {
+    label: "单向友链",
+    list: oneWayFriends,
+    offset: mutualFriends.length,
+    empty: "暂无。",
+  },
+];
+const siteInfo = [
+  ["名称", SITE_NAME],
+  ["地址", bare(SITE_URL)],
+  ["头像", bare(avatarUrl)],
+  ["简介", SITE_DESCRIPTION],
+] as const;
+const copyText = siteInfo.map(([k, v]) => `${k}：${v}`).join("\n");
 ---
 
 <BaseLayout title="友链" description="友链：独立博客之间的互相推荐与交换。">
-  <div class="page-shell page-shell--medium">
-    <header class="page-head">
-      <div class="page-head__row">
-        <h1 class="page-head__title">友链</h1>
-        <div class="page-head__asides">
-          <span class="bark-status" id="bark-hint" aria-live="polite"></span>
+  <div class="mx-auto max-w-[1680px] px-5 md:px-8 lg:px-10">
+    <div class="friends-layout">
+      <aside class="friends-rail">
+        <p class="friends-rail__name">{SITE_NAME}</p>
+        <p class="friends-rail__motto">「{SITE_MOTTO}」</p>
+
+
+
+        <div class="friends-rail__info">
+          <div class="friends-rail__info-head">
+            <span>本站信息</span>
+            <button type="button" id="copy-site-info" data-copy={copyText}>
+              复制
+            </button>
+          </div>
+          <dl>
+            {
+              siteInfo.map(([k, v]) => (
+                <div>
+                  <dt>{k}</dt>
+                  <dd>
+                    {k === "头像" ? (
+                      <a href={avatarUrl} target="_blank" rel="noreferrer">
+                        {v}
+                      </a>
+                    ) : k === "地址" ? (
+                      <a href={SITE_URL} target="_blank" rel="noreferrer">
+                        {v}
+                      </a>
+                    ) : (
+                      v
+                    )}
+                  </dd>
+                </div>
+              ))
+            }
+          </dl>
+
+        <div class="friends-rail__apply">
           <button
             type="button"
             id="bark-push"
@@ -40,388 +80,431 @@ const oneWayFriends = FRIENDS.filter((f) => !f.mutual);
             aria-label="申请友链 · 推送提醒给站长"
             title="推送提醒给站长（每人每天一次）"
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              aria-hidden="true"
-            >
-              <g transform="rotate(-45 6.5 17.5)">
-                <rect x="1.5" y="15" width="10" height="5" rx="2.5"></rect>
-              </g>
-              <g transform="rotate(45 12 12)">
-                <rect x="7" y="9.5" width="10" height="5" rx="2.5"></rect>
-              </g>
-              <g transform="rotate(-45 17.5 6.5)">
-                <rect x="12.5" y="4" width="10" height="5" rx="2.5"></rect>
-              </g>
-            </svg>
+            <span aria-hidden="true">↗</span>
             <span class="btn-text">提醒站长</span>
           </button>
+          <span class="bark-status" id="bark-hint" aria-live="polite"></span>
         </div>
-      </div>
-    </header>
-
-    <section class="mb-14" aria-labelledby="site-info-label">
-      <h2 class="section-label section-label--plain" id="site-info-label">本站信息</h2>
-
-      <dl class="friend-info">
-        <div>
-          <dt>名称</dt>
-          <dd>{SITE_NAME}</dd>
         </div>
-        <div>
-          <dt>头像</dt>
-          <dd>{bare(avatarUrl)}</dd>
+
+        <dl class="friends-rail__stats">
+          <div><dt>双向</dt><dd>{mutualFriends.length} 站</dd></div>
+          <div><dt>单向</dt><dd>{oneWayFriends.length} 站</dd></div>
+          <div><dt>合计</dt><dd>{FRIENDS.length} 站</dd></div>
+        </dl>
+      </aside>
+
+      <main class="min-w-0">
+        <div class="friends-head">
+          <h1>友链</h1>
+          <span>{FRIENDS.length} 个站点</span>
         </div>
-        <div>
-          <dt>地址</dt>
-          <dd>{bare(SITE_URL)}</dd>
-        </div>
-        <div class="friend-info__wide">
-          <dt>简介</dt>
-          <dd>{SITE_DESCRIPTION}</dd>
-        </div>
-      </dl>
 
-    </section>
+        {
+          sections.map((section) => (
+            <section class="friends-section" aria-label={section.label}>
+              <h2 class="friends-section__label">
+                {section.label}
+                <span>{section.list.length}</span>
+              </h2>
+              {section.list.length > 0 ? (
+                <ul class="friends-list">
+                  {section.list.map((friend, i) => (
+                    <li>
+                      <a
+                        class="friend-row"
+                        href={friend.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <span class="friend-row__index" aria-hidden="true">
+                          {String(section.offset + i + 1).padStart(2, "0")}
+                        </span>
+                        {friend.avatar ? (
+                          <img
+                            class="friend-row__avatar"
+                            src={friend.avatar}
+                            alt=""
+                            width="56"
+                            height="56"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span
+                            class="friend-row__avatar friend-row__avatar--fallback"
+                            aria-hidden="true"
+                          >
+                            {friend.name.slice(0, 1)}
+                          </span>
+                        )}
+                        <span class="friend-row__body">
+                          <span class="friend-row__name">{friend.name}</span>
+                          {friend.desc && (
+                            <span class="friend-row__desc">{friend.desc}</span>
+                          )}
+                        </span>
+                        <span class="friend-row__host">{bare(friend.url)}</span>
+                        <span class="friend-row__arrow" aria-hidden="true">
+                          ↗
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p class="friends-empty">{section.empty}</p>
+              )}
+            </section>
+          ))
+        }
 
-    <section class="mb-14" aria-labelledby="mutual-label">
-      <h2 class="section-label section-label--plain" id="mutual-label">双向友链</h2>
-
-      {mutualFriends.length > 0 ? (
-        <ul class="friend-grid" data-friend-grid>
-          {mutualFriends.map((friend, i) => (
-            <li class="friend-item reveal" style={`--reveal-delay: ${Math.min(i * 60, 300)}ms`}>
-              <button
-                type="button"
-                class="friend-card"
-                data-friend-select={i}
-                aria-haspopup="dialog"
-              >
-                {friend.avatar ? (
-                  <img
-                    class="friend-avatar"
-                    src={friend.avatar}
-                    alt=""
-                    width="44"
-                    height="44"
-                    loading="lazy"
-                  />
-                ) : (
-                  <span class="friend-avatar friend-avatar--fallback" aria-hidden="true">
-                    {friend.name.slice(0, 1)}
-                  </span>
-                )}
-                <span class="friend-body">
-                  <span class="friend-name">{friend.name}</span>
-                  {friend.desc && <span class="friend-desc">{friend.desc}</span>}
-                  <span class="friend-host">{bare(friend.url)}</span>
-                </span>
-                <span class="friend-qr" aria-hidden="true">
-                  <Icon name="mdi:qrcode" />
-                </span>
-                <span class="sr-only">打开二维码</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p class="empty-note">暂无，欢迎交换。</p>
-      )}
-    </section>
-
-    <section aria-labelledby="oneway-label">
-      <h2 class="section-label section-label--plain" id="oneway-label">单向友链</h2>
-
-      {oneWayFriends.length > 0 ? (
-        <ul class="friend-grid" data-friend-grid>
-          {oneWayFriends.map((friend, i) => (
-            <li class="friend-item reveal" style={`--reveal-delay: ${Math.min(i * 60, 300)}ms`}>
-              <button
-                type="button"
-                class="friend-card"
-                data-friend-select={i + mutualFriends.length}
-                aria-haspopup="dialog"
-              >
-                {friend.avatar ? (
-                  <img
-                    class="friend-avatar"
-                    src={friend.avatar}
-                    alt=""
-                    width="44"
-                    height="44"
-                    loading="lazy"
-                  />
-                ) : (
-                  <span class="friend-avatar friend-avatar--fallback" aria-hidden="true">
-                    {friend.name.slice(0, 1)}
-                  </span>
-                )}
-                <span class="friend-body">
-                  <span class="friend-name">{friend.name}</span>
-                  {friend.desc && <span class="friend-desc">{friend.desc}</span>}
-                  <span class="friend-host">{bare(friend.url)}</span>
-                </span>
-                <span class="friend-qr" aria-hidden="true">
-                  <Icon name="mdi:qrcode" />
-                </span>
-                <span class="sr-only">打开二维码</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p class="empty-note">暂无。</p>
-      )}
-    </section>
-
-    <section class="mb-14" aria-labelledby="friends-comments-label">
-      <h2 class="section-label section-label--plain" id="friends-comments-label">
-        友链留言
-      </h2>
-      <p class="comments-note">
-        想交换友链？在这里留下你的站点名称、地址与一句话简介即可（需 GitHub 登录，天然免垃圾评论）。
-      </p>
-      <Giscus />
-    </section>
+        <section class="friends-section" aria-label="友链留言">
+          <h2 class="friends-section__label">友链留言</h2>
+          <p class="comments-note">
+            想交换友链？在这里留下你的站点名称、地址与一句话简介即可（需 GitHub
+            登录，天然免垃圾评论）。
+          </p>
+          <Giscus />
+        </section>
+      </main>
+    </div>
   </div>
 
-  <FriendTreeDialog
-    friends={friendItems}
-    siteName={SITE_NAME}
-    siteUrl={SITE_URL}
-    siteDesc={SITE_DESCRIPTION}
-    siteAvatar={SITE_AVATAR}
-  />
 </BaseLayout>
 
 <style>
-  .friend-item {
-    position: relative;
+  .friends-layout {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: clamp(2.5rem, 4vw, 4rem);
+    padding: clamp(2rem, 5vh, 3.5rem) 0 5rem;
+    align-items: start;
+  }
+  .friends-rail {
+    position: sticky;
+    top: calc(var(--nav-h, 4.875rem) + 1.5rem);
+    display: flex;
+    flex-direction: column;
+    background: rgba(47, 93, 70, 0.07);
+    border: 1px solid rgba(47, 93, 70, 0.1);
+    border-radius: 24px;
+    padding: 2.25rem 2rem;
+    min-height: calc(100svh - var(--nav-h, 4.875rem) - 6rem);
+  }
+  .friends-rail__name {
+    margin-top: 0;
+    font-size: 3.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--color-ed-green-deep);
+  }
+  .friends-rail__motto {
+    margin-top: 0.75rem;
+    color: #4d6656;
+  }
+  .friends-rail__stats {
+    margin-top: auto;
+    padding-top: 2rem;
+    font-size: 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .friends-rail__stats > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    white-space: nowrap;
+  }
+  .friends-rail__stats dt {
+    color: #4d6656;
+  }
+  .friends-rail__stats dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-ed-green);
+  }
+  .friends-rail__apply {
+    margin-top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    align-items: flex-start;
+  }
+  .friend-apply-btn {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.1rem;
+    border: 1px solid rgba(47, 93, 70, 0.35);
+    border-radius: 999px;
+    background: transparent;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--color-ed-green-deep);
+    cursor: pointer;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
+  }
+  .friend-apply-btn:hover:not([aria-disabled="true"]),
+  .friend-apply-btn:focus-visible {
+    background: var(--color-ed-green);
+    color: #f7f8f2;
+  }
+  .friend-apply-btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .bark-status {
+    font-size: 0.78rem;
+    line-height: 1.6;
+    color: #4d6656;
+  }
+  .friends-rail__info {
+    margin-top: 2.25rem;
+    padding: 1.4rem 1.35rem 1.5rem;
+    background: rgba(247, 248, 242, 0.75);
+    border: 1px solid rgba(47, 93, 70, 0.18);
+    border-radius: 18px;
+  }
+  .friends-rail__info-head {
+    font-size: 1.125rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 0.6rem;
+    border-bottom: 2px solid var(--color-ed-green-line);
+    font-weight: 600;
+    color: var(--color-ed-green-deep);
+  }
+  .friends-rail__info-head button {
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--color-ed-green);
+    cursor: pointer;
+    padding: 0;
+  }
+  .friends-rail__info-head button:hover {
+    text-decoration: underline;
+  }
+  .friends-rail__info dl {
+    margin: 0.9rem 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .friends-rail__info dl > div {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+  }
+  .friends-rail__info dt {
+    flex: 0 0 2.5rem;
+    font-size: 0.75rem;
+    color: #4d6656;
+  }
+  .friends-rail__info dd a {
+    color: var(--color-ed-green);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(47, 93, 70, 0.35);
+  }
+  .friends-rail__info dd a:hover {
+    text-decoration-color: var(--color-ed-green);
+  }
+  .friends-rail__info dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.65;
   }
 
-  .friend-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+  .friends-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 1rem;
+    border-bottom: 3px solid var(--color-ed-green-deep);
+  }
+  .friends-head h1 {
+    margin: 0;
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    font-weight: 700;
+    color: var(--color-ed-green-deep);
+  }
+  .friends-head span {
+    color: #4d6656;
+    font-size: 0.875rem;
+  }
+  .friends-section {
+    margin-top: 2.75rem;
+  }
+  .friends-section__label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--color-ed-green);
+  }
+  .friends-section__label span {
+    font-size: 0.8125rem;
+    color: #8fb996;
+    letter-spacing: 0;
+  }
+  .friends-list {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-
-  .friend-card {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.9rem;
+  .friend-row {
+    display: grid;
+    grid-template-columns: 3.5rem auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 1.25rem;
     width: 100%;
-    height: 100%;
-    padding: 1.1rem 1.15rem;
+    padding: 1.4rem 0.9rem;
+    margin-inline: -0.9rem;
     border: 0;
-    border-radius: 4px;
-    background: rgba(28, 28, 28, 0.035);
+    border-bottom: 1px solid rgba(47, 93, 70, 0.14);
+    border-radius: 14px;
+    background: transparent;
     font: inherit;
     text-align: left;
-    color: var(--color-ed-fg);
+    color: inherit;
     cursor: pointer;
-    transition: background-color 180ms ease;
+    text-decoration: none;
+    transition:
+      background-color 180ms ease,
+      transform 180ms ease;
   }
-  .friend-card:hover,
-  .friend-card:focus-visible {
-    background: rgba(47, 93, 70, 0.07);
+  @media (hover: hover) {
+    .friend-row:hover {
+      background: var(--color-ed-green-soft);
+      transform: translateX(6px);
+    }
   }
-  .friend-card:focus-visible {
-    outline: 2px solid var(--color-ed-accent);
+  .friend-row:focus-visible {
+    outline: 2px solid var(--color-ed-green);
     outline-offset: -2px;
+    background: var(--color-ed-green-soft);
   }
-  .friend-card:hover .friend-name,
-  .friend-card:focus-visible .friend-name {
-    color: var(--color-ed-accent);
+  .friend-row__index {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #8fb996;
   }
-  .friend-card:hover .friend-qr,
-  .friend-card:focus-visible .friend-qr {
-    color: var(--color-ed-accent);
-    opacity: 1;
-  }
-
-  .friend-avatar {
-    flex: none;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 50%;
+  .friend-row__avatar {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 16px;
     object-fit: cover;
-    background: rgba(28, 28, 28, 0.06);
+    background: rgba(47, 93, 70, 0.1);
   }
-  .friend-avatar--fallback {
+  .friend-row__avatar--fallback {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--font-serif);
-    font-size: 1.125rem;
-    color: var(--color-ed-muted);
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--color-ed-green);
   }
-
-  .friend-body {
+  .friend-row__body {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.2rem;
     min-width: 0;
   }
-  .friend-name {
-    font-family: var(--font-serif);
-    font-size: 1.0625rem;
-    line-height: 1.4;
+  .friend-row__name {
+    font-size: clamp(1.375rem, 2.2vw, 1.75rem);
+    font-weight: 700;
+    line-height: 1.3;
     transition: color 180ms ease;
   }
-  .friend-desc {
+  .friend-row:hover .friend-row__name,
+  .friend-row:focus-visible .friend-row__name {
+    color: var(--color-ed-green);
+  }
+  .friend-row__desc {
     display: -webkit-box;
     overflow: hidden;
-    font-size: 0.75rem;
+    color: #4d6656;
+    font-size: 0.875rem;
     line-height: 1.6;
-    color: var(--color-ed-muted);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
-  .friend-host {
-    overflow-wrap: anywhere;
-    font-size: 0.6875rem;
-    color: var(--color-ed-subtle);
-  }
-
-  /* 卡片右侧的二维码提示：让人知道点开是二维码，而不是直接跳走 */
-  .friend-qr {
-    margin-left: auto;
-    align-self: center;
-    flex: none;
-    color: var(--color-ed-subtle);
-    opacity: 0.5;
-    transition: color 180ms ease, opacity 180ms ease;
-  }
-  .friend-qr :global(svg) {
-    display: block;
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-
-  .friend-info {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.95rem 2.5rem;
-    margin: 0;
-    padding: 1.3rem 1.35rem;
-    border-radius: 4px;
-    background: rgba(28, 28, 28, 0.035);
-  }
-  .friend-info > div {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-  }
-  .friend-info__wide {
-    grid-column: 1 / -1;
-  }
-  .friend-info dt {
-    flex: 0 0 2.5rem;
-    font-size: 0.6875rem;
-    letter-spacing: 0.06em;
-    color: var(--color-ed-subtle);
-  }
-  .friend-info dd {
-    min-width: 0;
-    margin: 0;
-    overflow-wrap: anywhere;
+  .friend-row__host {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.8125rem;
-    color: var(--color-ed-fg);
+    color: #4d6656;
+    overflow-wrap: anywhere;
+    text-align: right;
   }
-
-  @media (max-width: 640px) {
-    .friend-grid,
-    .friend-info {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  /* 申请友链：页头右侧按钮，链条图标悬停轻晃 */
-  .page-head__asides {
-    display: flex;
-    align-items: center;
-    gap: 0.9rem;
-    flex-shrink: 0;
-  }
-  .bark-status {
-    font-size: 0.78rem;
-    color: var(--muted);
-  }
-  .friend-apply-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--rule-strong);
-    border-radius: 4px;
-    background: transparent;
-    font: inherit;
-    font-size: 0.8125rem;
-    color: var(--fg);
-    cursor: pointer;
+  .friend-row__arrow {
+    font-size: 1.25rem;
+    color: #8fb996;
     transition:
-      color 180ms ease,
-      border-color 180ms ease,
-      background-color 180ms ease;
+      transform 180ms ease,
+      color 180ms ease;
   }
-  .friend-apply-btn:hover:not([aria-disabled="true"]),
-  .friend-apply-btn:focus-visible {
-    color: var(--accent);
-    border-color: var(--accent);
-    background: rgba(47, 93, 70, 0.05);
+  .friend-row:hover .friend-row__arrow {
+    transform: translate(2px, -2px);
+    color: var(--color-ed-green);
   }
-  .friend-apply-btn:hover:not([aria-disabled="true"]) svg {
-    animation: chain-swing 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  .friends-empty {
+    margin: 0;
+    padding: 1.4rem 0.9rem;
+    margin-inline: -0.9rem;
+    border-bottom: 1px solid rgba(47, 93, 70, 0.14);
+    color: #4d6656;
   }
-  .friend-apply-btn[aria-disabled="true"] {
-    color: var(--subtle);
-    border-color: var(--hairline);
-    cursor: default;
-    background: rgba(28, 28, 28, 0.03);
+  .comments-note {
+    margin: 0 0 1rem;
+    font-size: 0.875rem;
+    line-height: 1.7;
+    color: #4d6656;
   }
-  .friend-apply-btn svg {
-    transform-origin: center;
-  }
-  @keyframes chain-swing {
-    0% {
-      transform: rotate(0);
+
+  @media (max-width: 1023px) {
+    .friends-layout {
+      grid-template-columns: minmax(0, 1fr);
     }
-    25% {
-      transform: rotate(9deg);
+    .friends-rail {
+      position: static;
+      min-height: 0;
     }
-    50% {
-      transform: rotate(-7deg);
+    .friends-rail__stats {
+      margin-top: 2rem;
+      padding-top: 0;
     }
-    75% {
-      transform: rotate(4deg);
+  }
+  @media (max-width: 640px) {
+    .friend-row {
+      grid-template-columns: 2.5rem auto minmax(0, 1fr) auto;
+      gap: 0.9rem;
     }
-    100% {
-      transform: rotate(0);
+    .friend-row__host {
+      display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .friend-apply-btn:hover svg {
-      animation: none;
+    .friend-row {
+      transition: background-color 180ms ease;
+    }
+    .friend-row:hover {
+      transform: none;
     }
   }
-
-  /* 友链留言（Giscus）：说明行 + 评论区 */
-  .comments-note {
-    margin: 0 0 1rem;
-    font-size: 0.8125rem;
-    line-height: 1.7;
-    color: var(--muted);
-  }
 </style>
-
 <script>
   // Bark 推送：点击 → POST /api/bark（Worker 限每人每天一次 + 转发到站长 Bark）。
   // 推送成功/当日已提醒则禁用按钮；失败（502/503）可重试。
@@ -485,6 +568,17 @@ const oneWayFriends = FRIENDS.filter((f) => !f.mutual);
     } finally {
       btn.dataset.busy = "0";
     }
+  });
+  document.addEventListener("click", async (e) => {
+    const btn = (e.target as Element).closest?.("#copy-site-info") as HTMLElement | null;
+    if (!btn) return;
+    try {
+      await navigator.clipboard.writeText(btn.dataset.copy ?? "");
+      btn.textContent = "已复制 ✓";
+    } catch {
+      btn.textContent = "复制失败";
+    }
+    setTimeout(() => (btn.textContent = "复制"), 2000);
   });
 </script>
 
