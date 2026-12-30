@@ -305,9 +305,7 @@ export class PublishView extends ItemView {
       !!this.form.graphAvatar ||
       !this.form.graphEnabled ||
       this.form.graphLinks.length > 0 ||
-      (this.form.kind === "posts"
-        ? this.form.featured || !this.form.dropCap
-        : !!this.form.title.trim());
+      (this.form.kind === "posts" ? !this.form.dropCap : !!this.form.title.trim());
     const details = contentEl.createEl("details", { cls: "snark-cms-more" });
     details.createEl("summary", { text: "全部属性" });
     const grid = details.createDiv({ cls: "snark-cms-more-body" });
@@ -353,9 +351,9 @@ export class PublishView extends ItemView {
     });
 
     const toggles = grid.createDiv({ cls: "snark-cms-field snark-cms-toggles" });
-    const featuredCheck = this.check(toggles, "置顶 featured", this.form.featured, (v) => (this.form!.featured = v));
+    // 置顶 featured 已无站点语义（首页极简索引按时间排），不再提供开关；已有属性原样保留
     const dropCapCheck = this.check(toggles, "首字下沉", this.form.dropCap, (v) => (this.form!.dropCap = v));
-    this.postsFields.push(featuredCheck, dropCapCheck);
+    this.postsFields.push(dropCapCheck);
     this.check(toggles, "进图谱", this.form.graphEnabled, (v) => (this.form!.graphEnabled = v));
 
     if (hasSecondary) details.open = true;

@@ -255,17 +255,26 @@ const fmtYearMonth = (d: Date) =>
         el.textContent = String(target);
         return;
       }
-      const ease = easeFromToken();
-      const started = performance.now();
-      const dur = 900;
-      el.textContent = "0";
-      const tick = (now: number) => {
-        const p = Math.min((now - started) / dur, 1);
-        el.textContent = String(Math.round(ease(p) * target));
-        if (p < 1) requestAnimationFrame(tick);
-        else el.textContent = String(target);
-      };
-      requestAnimationFrame(tick);
+      // NumberFlow 式逐位滚动：从 0 滚到目标值，个位先动、高位错峰
+      const digits = String(target).split("");
+      el.setAttribute("aria-label", String(target));
+      el.classList.add("is-rolling");
+      el.innerHTML = digits
+        .map(
+          () =>
+            `<span class="home-stat__digit" aria-hidden="true">${Array.from(
+              { length: 10 },
+              (_, i) => `<span>${i}</span>`
+            ).join("")}</span>`
+        )
+        .join("");
+      const cols = Array.from(el.querySelectorAll<HTMLElement>(".home-stat__digit"));
+      requestAnimationFrame(() => {
+        cols.forEach((col, i) => {
+          col.style.transitionDelay = `${400 + (digits.length - 1 - i) * 140}ms`;
+          col.style.transform = `translateY(-${digits[i]}em)`;
+        });
+      });
     };
     if (reduce || !("IntersectionObserver" in window)) {
       nums.forEach(run);
@@ -378,6 +387,27 @@ const fmtYearMonth = (d: Date) =>
     color: var(--color-ed-green);
     font-variant-numeric: tabular-nums;
   }
+  /* NumberFlow 式逐位滚动：每位数字是一列 0-9，translateY 滚到目标位 */
+  .index-rail__stats .home-stat__num.is-rolling {
+    display: inline-flex;
+    overflow: hidden;
+    height: 1em;
+    line-height: 1;
+    vertical-align: -0.12em;
+  }
+  :global(.home-stat__digit) {
+    display: flex;
+    flex-direction: column;
+    transition: transform 1400ms cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
+  :global(.home-stat__digit > span) {
+    height: 1em;
+    line-height: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.home-stat__digit) { transition: none; }
+    .index-row { transition: background-color 200ms ease; }
+  }
   .index-rail__socials {
     margin-top: 1.25rem;
     display: flex;
@@ -433,12 +463,12 @@ const fmtYearMonth = (d: Date) =>
     color: inherit;
     transition:
       background-color 200ms ease,
-      transform 200ms var(--ease-ed);
+      transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1); /* Motion 式弹簧缓动 */
   }
   @media (hover: hover) and (pointer: fine) {
     .index-row:hover {
       background: var(--color-ed-green-soft);
-      transform: translateX(6px);
+      transform: translateX(10px);
     }
   }
   .index-row:focus-visible {
@@ -457,7 +487,7 @@ const fmtYearMonth = (d: Date) =>
   }
   .index-row__title {
     display: block;
-    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    font-size: clamp(1.375rem, 2.1vw, 1.75rem);
     font-weight: 700;
     line-height: 1.35;
     transition: color 180ms ease;

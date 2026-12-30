@@ -157,13 +157,13 @@
   text-overflow: ellipsis;
 }
 
-/* 动态模式：仿站点时间线的只读卡片 */
+/* 动态模式：仿站点动态流的只读卡片（软绿圆角，与关于页动态卡一致） */
 .snark-cms-moment-card {
   margin: 2px 0 14px;
-  padding: 10px 12px 9px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
+  padding: 14px 16px 12px;
+  border: 1px solid rgba(47, 93, 70, 0.18);
+  border-radius: 18px;
+  background: rgba(47, 93, 70, 0.07);
 }
 
 .snark-cms-moment-head {
@@ -179,8 +179,8 @@
   flex: 0 0 auto;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background: var(--text-accent);
+  border-radius: 2px;
+  background: #2f5d46;
 }
 
 .snark-cms-moment-date {
@@ -198,7 +198,8 @@
 
 .snark-cms-moment-title {
   margin-top: 6px;
-  font-weight: 600;
+  font-weight: 700;
+  color: #244834;
   line-height: 1.35;
 }
 
@@ -221,7 +222,7 @@
 }
 
 .snark-cms-moment-meta.is-long {
-  color: var(--text-accent);
+  color: #2f5d46;
 }
 
 .snark-cms-moment-meta.is-warn {

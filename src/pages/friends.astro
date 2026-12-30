@@ -93,10 +93,7 @@ const copyText = siteInfo.map(([k, v]) => `${k}：${v}`).join("\n");
       </aside>
 
       <main class="min-w-0">
-        <div class="friends-head">
-          <h1>友链</h1>
-          <span>{FRIENDS.length} 个站点</span>
-        </div>
+        <h1 class="sr-only">友链</h1>
 
         {
           sections.map((section) => (

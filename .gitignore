@@ -16,3 +16,6 @@ public/images/covers/*/gen/
 
 # wrangler 本地变量（含密钥，勿提交）
 .dev.vars
+
+# obsidian-plugin 测试构建产物
+obsidian-plugin/.test-dist/

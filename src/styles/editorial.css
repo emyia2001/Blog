@@ -40,9 +40,9 @@
 /* 站内锚点（目录、跳至主内容）平滑滚动；View Transitions 换页用的是
    scrollTo(..., {behavior:"instant"})，不会被这里影响。 */
 html {
-  /* 默认 16px 基准下全站字号偏小：整体提升到 18px（112.5%），
-     让 rem 字号、Tailwind 的 text-xs/text-sm 与行高同步放大一档。 */
-  font-size: 112.5%;
+  /* 全站基准 17px（106.25%）：原 18px 偏大，收小一号；
+     rem 字号、Tailwind 的 text-xs/text-sm 与行高同步缩放。 */
+  font-size: 106.25%;
   scroll-behavior: smooth;
   /* 粘性导航高 72–80px：所有滚动到视口顶的元素（锚点、:target、
      浏览器 focus() 自动滚动）都要让出这一段，否则标题/按钮会被导航盖住。
@@ -171,7 +171,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 .page-head__title {
   font-family: var(--font-serif);
-  font-size: clamp(1.75rem, 3.2vw, 2.375rem);
+  font-size: clamp(1.625rem, 2.9vw, 2.125rem);
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: -0.012em;

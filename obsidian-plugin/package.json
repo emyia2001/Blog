@@ -1,12 +1,13 @@
 {
   "name": "snark-blog-cms",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "description": "把 Obsidian 笔记发布到 Snark 博客（Astro + GitHub Actions）：文章 / 动态 / 友链",
   "main": "dist/main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs watch",
     "build": "tsc --noEmit && node esbuild.config.mjs build --prod",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --alias:obsidian=./tests/obsidian-stub.ts --outdir=.test-dist && node --test '.test-dist/*.test.js'"
   },
   "private": true,
   "devDependencies": {

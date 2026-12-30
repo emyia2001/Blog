@@ -207,12 +207,7 @@ const FILTERS = [
 <BaseLayout title="关于" description={SITE_DESCRIPTION}>
   <div class="page-shell about-shell">
     <section>
-      <header class="page-head">
-        <div class="page-head__row">
-          <h1 class="page-head__title" data-view-title>关于</h1>
-          <span class="page-head__aside" data-view-aside hidden>{COLLECTION_TOTAL} 件收藏</span>
-        </div>
-      </header>
+      <h1 class="sr-only" data-view-title>关于</h1>
 
       <!-- 左侧 dock（桌面端，macOS 风格）= 视图切换器：关于 / 动态 / 拾集——一次只显示一个区，
            贴近视口左缘。首屏视图由紧跟其后的内联脚本按 hash 预置（重定向/深链接落点正确） -->
