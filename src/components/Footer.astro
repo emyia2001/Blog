@@ -1,5 +1,5 @@
 ---
-import { SITE_NAME } from "../consts";
+import { SITE_NAME, SITE_MOTTO, SITE_SOCIAL } from "../consts";
 import { Icon } from "astro-icon/components";
 import { MEMES } from "../data/memes";
 const year = new Date().getFullYear();
@@ -14,46 +14,20 @@ const allianceLinks = [
 ];
 ---
 
-<footer class="mt-16 border-t-2 border-[var(--color-ed-rule-strong)] py-10">
-  <div class="mx-auto flex max-w-[1380px] flex-col items-center gap-3 px-6 text-center md:px-8">
-    <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs tracking-[0.05em] text-[var(--color-ed-muted)]">
-      <span class="text-[var(--color-ed-subtle)]">
-        &copy; {year} {SITE_NAME}
-      </span>
-      <span class="text-[var(--color-ed-sep)]" aria-hidden="true">&middot;</span>
-      <a href="/rss.xml" class="hover-underline no-underline hit-24">RSS</a>
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <span class="site-footer__left">&copy; {year} {SITE_NAME} · 「{SITE_MOTTO}」</span>
+    <span class="site-footer__links">
+      <a href="/rss.xml">RSS</a>
+      {allianceLinks.map((link) => (
+        <a href={link.href} target="_blank" rel="noopener noreferrer" title={link.title}>{link.label}</a>
+      ))}
       {MEMES.length > 0 && (
-        <>
-          <span class="text-[var(--color-ed-sep)]" aria-hidden="true">&middot;</span>
-          <button
-            type="button"
-            class="meme-trigger hit-24"
-            data-meme-trigger
-            aria-label="随机一张 meme"
-          >
-            <Icon name="mdi:emoticon-outline" class="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        </>
+        <button type="button" class="meme-trigger" data-meme-trigger aria-label="随机一张 meme">
+          <Icon name="mdi:emoticon-outline" class="w-4 h-4" aria-hidden="true" />
+        </button>
       )}
-    </div>
-
-    {allianceLinks.length > 0 && (
-      <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs tracking-[0.05em] text-[var(--color-ed-muted)]">
-        <span class="text-[var(--color-ed-subtle)]">联盟</span>
-        <span class="text-[var(--color-ed-sep)]" aria-hidden="true">&middot;</span>
-        {allianceLinks.map((link) => (
-          <a
-            href={link.href}
-            class="hover-underline no-underline hit-24"
-            target="_blank"
-            rel="noopener noreferrer"
-            title={link.title}
-          >
-            {link.label}
-          </a>
-        ))}
-      </div>
-    )}
+    </span>
   </div>
 </footer>
 
@@ -186,6 +160,27 @@ const allianceLinks = [
 </script>
 
 <style>
+  .site-footer {
+    margin-top: 4rem;
+    border-top: 1px solid rgba(47, 93, 70, 0.18);
+  }
+  .site-footer__inner {
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 1.6rem 2.5rem 2.2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    font-size: 0.88rem;
+    color: var(--color-ed-muted);
+  }
+  .site-footer__links { display: inline-flex; align-items: center; gap: 1.6rem; }
+  .site-footer__links a { color: var(--color-ed-muted); text-decoration: none; transition: color 180ms ease; }
+  .site-footer__links a:hover { color: var(--color-ed-green); }
+  @media (max-width: 900px) { .site-footer__inner { padding-inline: 1.5rem; } }
+
   /* 极小彩蛋按钮：平时几乎隐形，hover / 聚焦才浮出一档 */
   .meme-trigger {
     display: inline-flex;
